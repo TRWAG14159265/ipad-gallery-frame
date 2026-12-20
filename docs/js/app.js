@@ -23,7 +23,7 @@ import {
   loadDemoGallery
 } from './importer.js';
 
-const APP_VERSION = 'v1.2.0';
+const APP_VERSION = 'v1.3.0';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
@@ -31,6 +31,9 @@ const DEFAULT_SETTINGS = {
   layout: 'matte',         // 'matte' | 'blur'
   datePrecision: 'ym',     // 'ym' | 'ymd'
   showClock: true,
+  clockSize: 34,           // 18 - 80 px
+  clockWeight: 400,        // 300 | 400 | 600
+  metaSize: 16,            // 12 - 32 px
   intervalMin: 5,          // default 5 minutes (slow museum pace)
   order: 'shuffle',        // 'shuffle' | 'newest' | 'oldest'
   sleepEnabled: true,
@@ -117,6 +120,16 @@ const dom = {
   segLayout: document.getElementById('seg-layout'),
   segDatePrecision: document.getElementById('seg-date-precision'),
   toggleClock: document.getElementById('toggle-clock'),
+  plaquePreviewClock: document.getElementById('plaque-preview-clock'),
+  previewClockTime: document.getElementById('preview-clock-time'),
+  previewClockDate: document.getElementById('preview-clock-date'),
+  sliderClockSize: document.getElementById('slider-clock-size'),
+  readoutClockSize: document.getElementById('readout-clock-size'),
+  presetsClockSize: document.getElementById('presets-clock-size'),
+  segClockWeight: document.getElementById('seg-clock-weight'),
+  sliderMetaSize: document.getElementById('slider-meta-size'),
+  readoutMetaSize: document.getElementById('readout-meta-size'),
+  presetsMetaSize: document.getElementById('presets-meta-size'),
   selectInterval: document.getElementById('select-interval'),
   selectOrder: document.getElementById('select-order'),
   toggleSleep: document.getElementById('toggle-sleep'),
@@ -181,9 +194,27 @@ function applyAppearance() {
   const effectiveTheme = resolveEffectiveTheme();
   dom.html.dataset.theme = effectiveTheme;
   dom.html.dataset.layout = state.settings.layout;
-  if (dom.plaqueClock) {
-    dom.plaqueClock.hidden = state.settings.showClock === false;
-  }
+
+  // Apply custom clock & plaque typography sizes
+  const clockPx = Math.max(18, Math.min(80, Number(state.settings.clockSize) || 34));
+  const clockDatePx = Math.max(12, Math.min(26, Math.round(clockPx * 0.42)));
+  const clockWeight = [300, 400, 600].includes(Number(state.settings.clockWeight))
+    ? Number(state.settings.clockWeight)
+    : 400;
+  const metaPx = Math.max(12, Math.min(32, Number(state.settings.metaSize) || 16));
+
+  dom.html.style.setProperty('--clock-size', `${clockPx}px`);
+  dom.html.style.setProperty('--clock-date-size', `${clockDatePx}px`);
+  dom.html.style.setProperty('--clock-weight', String(clockWeight));
+  dom.html.style.setProperty('--meta-size', `${metaPx}px`);
+
+  // Smart two-row stacked layout when clock exceeds 38px so left & right never collide
+  dom.html.dataset.clockLayout = clockPx > 38 ? 'stacked' : 'inline';
+
+  const hideClock = state.settings.showClock === false;
+  if (dom.plaqueClock) dom.plaqueClock.hidden = hideClock;
+  if (dom.plaquePreviewClock) dom.plaquePreviewClock.hidden = hideClock;
+
   if (dom.metaThemeColor) {
     dom.metaThemeColor.content = effectiveTheme === 'light' ? '#f3efe6' : '#0c0c0e';
   }
@@ -234,6 +265,12 @@ function updateClockAndSchedule() {
   }
   if (dom.clockDate.textContent !== dateStr) {
     dom.clockDate.textContent = dateStr;
+  }
+  if (dom.previewClockTime && dom.previewClockTime.textContent !== timeStr) {
+    dom.previewClockTime.textContent = timeStr;
+  }
+  if (dom.previewClockDate && dom.previewClockDate.textContent !== dateStr) {
+    dom.previewClockDate.textContent = dateStr;
   }
 
   if (state.settings.theme === 'auto') {
@@ -688,6 +725,21 @@ function syncSettingsUi() {
   markSegmented(dom.segTheme, state.settings.theme);
   markSegmented(dom.segLayout, state.settings.layout);
   markSegmented(dom.segDatePrecision, state.settings.datePrecision);
+  markSegmented(dom.segClockWeight, state.settings.clockWeight);
+
+  const clockPx = Math.max(18, Math.min(80, Number(state.settings.clockSize) || 34));
+  const metaPx = Math.max(12, Math.min(32, Number(state.settings.metaSize) || 16));
+  dom.sliderClockSize.value = String(clockPx);
+  dom.readoutClockSize.textContent = `${clockPx}px`;
+  dom.sliderMetaSize.value = String(metaPx);
+  dom.readoutMetaSize.textContent = `${metaPx}px`;
+
+  dom.presetsClockSize.querySelectorAll('button').forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.size) === clockPx);
+  });
+  dom.presetsMetaSize.querySelectorAll('button').forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.size) === metaPx);
+  });
 
   dom.toggleClock.checked = state.settings.showClock !== false;
   dom.selectInterval.value = String(state.settings.intervalMin);
@@ -985,6 +1037,42 @@ function bindEvents() {
     state.settings.showClock = dom.toggleClock.checked;
     saveSettings();
     applyAppearance();
+  });
+
+  // Clock & Plaque Typography Sliders & Presets
+  const setClockSize = (val) => {
+    state.settings.clockSize = Math.max(18, Math.min(80, Number(val) || 34));
+    saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  };
+
+  dom.sliderClockSize.addEventListener('input', () => setClockSize(dom.sliderClockSize.value));
+  dom.presetsClockSize.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-size]');
+    if (btn) setClockSize(btn.dataset.size);
+  });
+
+  dom.segClockWeight.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.clockWeight = Number(btn.dataset.value);
+    saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  });
+
+  const setMetaSize = (val) => {
+    state.settings.metaSize = Math.max(12, Math.min(32, Number(val) || 16));
+    saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  };
+
+  dom.sliderMetaSize.addEventListener('input', () => setMetaSize(dom.sliderMetaSize.value));
+  dom.presetsMetaSize.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-size]');
+    if (btn) setMetaSize(btn.dataset.size);
   });
 
   dom.selectInterval.addEventListener('change', () => {

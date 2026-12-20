@@ -53,7 +53,7 @@
             </button>
           </div>
           <div class="welcome-version">
-            <span id="welcome-version-label">版本 v1.2.0</span>
+            <span id="welcome-version-label">版本 v1.3.0</span>
             <button type="button" class="link-btn" id="welcome-update-btn">檢查並更新程式</button>
           </div>
         </div>
@@ -99,7 +99,7 @@
   <div class="modal-backdrop" id="settings-modal" hidden>
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-header">
-        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.2.0</span></h2>
+        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.3.0</span></h2>
         <button type="button" class="icon-close-btn" id="close-settings" aria-label="關閉">×</button>
       </div>
 
@@ -157,6 +157,69 @@
                 <input type="checkbox" id="toggle-clock" />
                 <span class="switch-track"></span>
               </label>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <h3 class="setting-section-title">時鐘與銘牌字體大小（1:1 即時預覽）</h3>
+
+            <!-- 1:1 Live Plaque Typography Preview -->
+            <div class="plaque-preview-box" id="plaque-preview-box" aria-label="字體大小即時預覽">
+              <div class="plaque-preview-meta">
+                <span class="plaque-meta-date">2024.10</span>
+                <span class="plaque-meta-sep">·</span>
+                <span class="plaque-meta-location">日本 京都</span>
+              </div>
+              <div class="plaque-preview-clock" id="plaque-preview-clock">
+                <span class="plaque-time" id="preview-clock-time">17:35</span>
+                <span class="plaque-date" id="preview-clock-date">12月20日 週日</span>
+              </div>
+            </div>
+
+            <div class="setting-row setting-row-stack">
+              <div class="slider-header">
+                <div>
+                  <div class="setting-label">現在時間與今日日期大小</div>
+                  <div class="setting-sub">超過 38px 自動切換為「時間在上、日期在右下」雙行排版</div>
+                </div>
+                <span class="size-readout" id="readout-clock-size">34px</span>
+              </div>
+              <input type="range" class="range-slider" id="slider-clock-size" min="18" max="80" step="1" value="34" />
+              <div class="preset-chips" id="presets-clock-size">
+                <button type="button" data-size="22">小</button>
+                <button type="button" data-size="34">中</button>
+                <button type="button" data-size="54">大</button>
+                <button type="button" data-size="76">特大</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">時鐘字重</div>
+                <div class="setting-sub">書桌遠距觀看建議選標準或中粗</div>
+              </div>
+              <div class="segmented" id="seg-clock-weight">
+                <button type="button" data-value="300">極簡細體</button>
+                <button type="button" data-value="400">清晰標準</button>
+                <button type="button" data-value="600">醒目中粗</button>
+              </div>
+            </div>
+
+            <div class="setting-row setting-row-stack">
+              <div class="slider-header">
+                <div>
+                  <div class="setting-label">左下照片拍攝日期與地點大小</div>
+                  <div class="setting-sub">獨立調整照片銘牌文字大小（12px ～ 32px）</div>
+                </div>
+                <span class="size-readout" id="readout-meta-size">16px</span>
+              </div>
+              <input type="range" class="range-slider" id="slider-meta-size" min="12" max="32" step="1" value="16" />
+              <div class="preset-chips" id="presets-meta-size">
+                <button type="button" data-size="13">小</button>
+                <button type="button" data-size="16">中</button>
+                <button type="button" data-size="21">大</button>
+                <button type="button" data-size="28">特大</button>
+              </div>
             </div>
           </div>
 
@@ -224,7 +287,7 @@
 
             <div class="setting-row">
               <div>
-                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.2.0</strong></div>
+                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.3.0</strong></div>
                 <div class="setting-sub" id="update-status-text">只會重抓最新介面程式，絕不會刪除已匯入的照片與設定</div>
               </div>
               <button type="button" class="btn btn-sm" id="btn-check-update">檢查並更新程式</button>

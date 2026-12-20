@@ -23,6 +23,12 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang TC",
     "Hiragino Sans", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --font-serif: "New York", "Iowan Old Style", "Songti TC", "Noto Serif TC", Georgia, serif;
+
+  /* Customizable Plaque Typography Variables */
+  --clock-size: 34px;
+  --clock-date-size: 16px;
+  --clock-weight: 400;
+  --meta-size: 16px;
 }
 
 html[data-theme="light"] {
@@ -183,14 +189,21 @@ html[data-layout="blur"] .artwork-img {
   z-index: 5;
 }
 
-.plaque-meta {
+html[data-clock-layout="stacked"] .plaque-bar {
+  align-items: flex-end;
+  padding-top: clamp(10px, 1.8vmin, 18px);
+}
+
+.plaque-meta,
+.plaque-preview-meta {
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  font-size: clamp(13px, 1.65vmin, 17px);
+  font-size: var(--meta-size);
   font-weight: 400;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
   color: var(--ink-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -213,12 +226,13 @@ html[data-layout="blur"] .artwork-img {
 
 .plaque-meta-location {
   color: var(--ink-primary);
-  opacity: 0.82;
+  opacity: 0.84;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.plaque-clock {
+.plaque-clock,
+.plaque-preview-clock {
   display: flex;
   align-items: baseline;
   gap: 12px;
@@ -226,22 +240,32 @@ html[data-layout="blur"] .artwork-img {
   font-variant-numeric: tabular-nums;
 }
 
-.plaque-clock[hidden] {
+html[data-clock-layout="stacked"] .plaque-clock,
+html[data-clock-layout="stacked"] .plaque-preview-clock {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.plaque-clock[hidden],
+.plaque-preview-clock[hidden] {
   display: none;
 }
 
 .plaque-time {
-  font-size: clamp(18px, 2.5vmin, 26px);
-  font-weight: 300;
-  letter-spacing: 0.05em;
+  font-size: var(--clock-size);
+  font-weight: var(--clock-weight);
+  line-height: 1.02;
+  letter-spacing: 0.04em;
   color: var(--ink-primary);
-  opacity: 0.9;
+  opacity: 0.94;
 }
 
 .plaque-date {
-  font-size: clamp(12px, 1.5vmin, 15px);
+  font-size: var(--clock-date-size);
   font-weight: 400;
-  letter-spacing: 0.06em;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
   color: var(--ink-secondary);
 }
 
@@ -560,6 +584,80 @@ html[data-layout="blur"] .artwork-img {
 
 .setting-row:last-child {
   border-bottom: none;
+}
+
+.setting-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+/* 1:1 Live Plaque Preview inside Settings */
+.plaque-preview-box {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background-color: var(--matte-bg);
+  border: 1px solid var(--matte-border);
+  overflow: hidden;
+  transition: background-color 0.4s ease;
+}
+
+html[data-clock-layout="stacked"] .plaque-preview-box {
+  align-items: flex-end;
+}
+
+.slider-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.size-readout {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.range-slider {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.preset-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preset-chips button {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--matte-border);
+  background: var(--matte-bg);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.preset-chips button.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  font-weight: 600;
 }
 
 .setting-label {

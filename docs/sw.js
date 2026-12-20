@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gallery-frame-v1.2.0';
+const CACHE_NAME = 'gallery-frame-v1.3.0';
 const APP_SHELL = [
   './',
   './index.html',
