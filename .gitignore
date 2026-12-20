@@ -1,0 +1,7 @@
+# Local geocode cache & generated photo packs (never commit personal photos!)
+tools/.geocode_cache.json
+*.zip
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

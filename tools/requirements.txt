@@ -1,0 +1,3 @@
+Pillow>=10.0.0
+# Optional: uncomment below if you need to convert Apple .HEIC photos on Windows
+# pillow-heif>=0.16.0

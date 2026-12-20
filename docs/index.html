@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark" data-layout="matte">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <title>Gallery Frame · 美術館數位相框</title>
+  <meta name="description" content="專為 iPad 打造的美術館留白裱框風離線數位相框" />
+  <meta name="theme-color" content="#0c0c0e" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="數位相框" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <main class="frame-app" id="frame-app">
+    <!-- Dual-layer Artwork Viewport (Strictly above plaque bar) -->
+    <section class="artwork-viewport" id="artwork-viewport" aria-label="相片展示區">
+      <div class="artwork-layer" id="layer-a">
+        <div class="artwork-blur-bg" id="blur-a"></div>
+        <img class="artwork-img" id="img-a" alt="" decoding="async" />
+      </div>
+      <div class="artwork-layer" id="layer-b">
+        <div class="artwork-blur-bg" id="blur-b"></div>
+        <img class="artwork-img" id="img-b" alt="" decoding="async" />
+      </div>
+
+      <!-- First-Launch Curated Welcome -->
+      <div class="empty-state" id="empty-state" hidden>
+        <div class="empty-card">
+          <div class="empty-eyebrow">GALLERY FRAME · OFFLINE</div>
+          <h1 class="empty-title">美術館數位相框</h1>
+          <p class="empty-desc">
+            照片 100% 儲存在這台 iPad 本機，絕不上傳雲端。<br />
+            你可以直接挑選 iPad 照片、匯入 Windows 打包的相片包，或先載入示範畫作預覽裱框質感。
+          </p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" id="welcome-import-photos">
+              從 iPad 選取照片匯入
+            </button>
+            <button type="button" class="btn" id="welcome-import-zip">
+              匯入相片包 (.zip)
+            </button>
+            <button type="button" class="btn" id="welcome-demo">
+              載入 3 幅示範畫作預覽效果
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Museum Plaque Bar -->
+    <footer class="plaque-bar" id="plaque-bar">
+      <div class="plaque-meta" id="plaque-meta" aria-live="polite">
+        <span class="plaque-meta-date" id="plaque-photo-date"></span>
+        <span class="plaque-meta-sep" id="plaque-photo-sep" hidden>·</span>
+        <span class="plaque-meta-location" id="plaque-photo-location"></span>
+      </div>
+      <div class="plaque-clock" aria-label="現在時間與日期">
+        <span class="plaque-time" id="clock-time">--:--</span>
+        <span class="plaque-date" id="clock-date"></span>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Floating Touch HUD (Auto-hides after 5s) -->
+  <nav class="hud-bar" id="hud-bar" aria-label="相框控制列">
+    <button type="button" class="hud-btn" id="hud-prev" aria-label="上一張">← 上一張</button>
+    <button type="button" class="hud-btn" id="hud-pause" aria-label="暫停或繼續">暫停</button>
+    <button type="button" class="hud-btn" id="hud-next" aria-label="下一張">下一張 →</button>
+    <span class="hud-divider"></span>
+    <button type="button" class="hud-btn" id="hud-sleep" aria-label="立即休眠">立即休眠</button>
+    <button type="button" class="hud-btn" id="hud-settings" aria-label="設定與相片">設定與相片</button>
+  </nav>
+
+  <!-- Quiet Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Pure-Black Night Sleep Curtain -->
+  <div class="sleep-curtain" id="sleep-curtain" aria-label="夜間休眠畫面，輕點喚醒"></div>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="input-photos" accept="image/*" multiple hidden />
+  <input type="file" id="input-zip" accept=".zip,application/zip,application/x-zip-compressed" hidden />
+
+  <!-- Settings & Library Modal -->
+  <div class="modal-backdrop" id="settings-modal" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫</h2>
+        <button type="button" class="icon-close-btn" id="close-settings" aria-label="關閉">×</button>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="tab-btn is-active" data-tab="appearance" role="tab">外觀與排程</button>
+        <button type="button" class="tab-btn" data-tab="library" role="tab">匯入與管理照片</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Tab 1: Appearance & Schedule -->
+        <div class="tab-panel" id="tab-appearance">
+          <div class="setting-section">
+            <h3 class="setting-section-title">美術館裱框外觀</h3>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">裱框底色主題</div>
+                <div class="setting-sub">深霧黑最耐看省電；自動模式白天暖白、傍晚轉黑</div>
+              </div>
+              <div class="segmented" id="seg-theme">
+                <button type="button" data-value="dark">深霧黑</button>
+                <button type="button" data-value="light">暖象牙白</button>
+                <button type="button" data-value="auto">日白夜黑</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">照片排版模式</div>
+                <div class="setting-sub">預設為美術館留白裱框，不裁切不重疊文字</div>
+              </div>
+              <div class="segmented" id="seg-layout">
+                <button type="button" data-value="matte">美術館裱框</button>
+                <button type="button" data-value="blur">柔和模糊底</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">拍攝日期格式</div>
+                <div class="setting-sub">左下角銘牌的日期顯示精度</div>
+              </div>
+              <div class="segmented" id="seg-date-precision">
+                <button type="button" data-value="ym">2024.10</button>
+                <button type="button" data-value="ymd">2024.10.12</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <h3 class="setting-section-title">慢節奏輪播設定</h3>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">切換間隔</div>
+                <div class="setting-sub">預設 5 分鐘，營造靜止畫作般的舒緩感</div>
+              </div>
+              <select class="select-input" id="select-interval">
+                <option value="0.5">30 秒（快速預覽）</option>
+                <option value="1">1 分鐘</option>
+                <option value="3">3 分鐘</option>
+                <option value="5">5 分鐘（推薦）</option>
+                <option value="10">10 分鐘</option>
+                <option value="15">15 分鐘</option>
+                <option value="30">30 分鐘</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">播放順序</div>
+                <div class="setting-sub">不重複隨機會在播完所有照片後才重新洗牌</div>
+              </div>
+              <select class="select-input" id="select-order">
+                <option value="shuffle">不重複隨機</option>
+                <option value="newest">拍攝時間：新到舊</option>
+                <option value="oldest">拍攝時間：舊到新</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <h3 class="setting-section-title">夜間純黑自動休眠</h3>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">啟用時段自動休眠</div>
+                <div class="setting-sub">進入時段後暫停輪播並切純黑，建議搭配 iPad 捷徑降亮度</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-sleep" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">休眠時段（開始 → 結束）</div>
+                <div class="setting-sub">支援跨午夜，例如 23:00 到 08:00</div>
+              </div>
+              <div class="time-range">
+                <input type="time" class="time-input" id="input-sleep-start" value="23:00" />
+                <span>→</span>
+                <input type="time" class="time-input" id="input-sleep-end" value="08:00" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Import & Manage Library -->
+        <div class="tab-panel" id="tab-library" hidden>
+          <div class="storage-box" id="storage-box">
+            <span id="storage-summary">尚無照片</span>
+            <span id="storage-persist">本機資料庫檢查中...</span>
+          </div>
+
+          <div class="import-actions-grid">
+            <button type="button" class="btn btn-primary" id="btn-import-photos">
+              ＋ 從 iPad 選取照片
+            </button>
+            <button type="button" class="btn" id="btn-import-zip">
+              匯入相片包 (.zip)
+            </button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">iPad 直接選圖時自動查詢中文地點</div>
+              <div class="setting-sub">僅於匯入當下用座標查一次地名並存本機；離線或匯入 Windows 相片包時不需連網</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-geocode" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="import-progress" id="import-progress" hidden>
+            <div class="progress-text" id="progress-text">準備匯入...</div>
+            <div class="progress-bar">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:16px; flex-wrap:wrap;">
+            <span class="setting-section-title" style="margin:0;">點選任一張照片可編輯日期／地點或刪除</span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="btn-load-demo">載入示範畫作</button>
+              <button type="button" class="btn btn-sm" id="btn-clear-demo" hidden>移除示範畫作</button>
+              <button type="button" class="btn btn-sm btn-danger" id="btn-clear-all">清空全部</button>
+            </div>
+          </div>
+
+          <div class="photo-grid" id="photo-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Single Photo Metadata Modal -->
+  <div class="modal-backdrop" id="edit-modal" hidden>
+    <div class="modal-sheet edit-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="edit-modal-title">編輯照片銘牌資訊</h2>
+        <button type="button" class="icon-close-btn" id="close-edit" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body">
+        <img class="edit-preview" id="edit-preview" alt="" />
+        <div class="form-field">
+          <label for="edit-date">拍攝日期（格式例如 2024-10-12，可留空）</label>
+          <input type="text" class="text-input" id="edit-date" placeholder="例如 2024-10-12" />
+        </div>
+        <div class="form-field">
+          <label for="edit-location">拍攝地點或簡短標題（顯示於左下角銘牌，可留空）</label>
+          <input type="text" class="text-input" id="edit-location" placeholder="例如 日本 · 京都嵐山" />
+        </div>
+        <div class="edit-footer">
+          <button type="button" class="btn btn-danger" id="edit-delete">刪除此照片</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn" id="edit-show-now">立即顯示</button>
+            <button type="button" class="btn btn-primary" id="edit-save">儲存變更</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

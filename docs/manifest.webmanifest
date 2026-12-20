@@ -1,0 +1,30 @@
+{
+  "name": "Gallery Frame · 美術館數位相框",
+  "short_name": "數位相框",
+  "description": "專為 iPad 打造的美術館留白裱框風離線數位相框，支援 EXIF 日期地點、極簡時鐘與夜間自動休眠。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0c0e",
+  "theme_color": "#0c0c0e",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,1069 @@
+/**
+ * Gallery Frame — Main Application Controller
+ * Offline PWA digital photo frame tailored for iPad Air 3.
+ */
+
+import {
+  openDB,
+  requestPersistentStorage,
+  getStorageStatus,
+  getAllMeta,
+  getPhotoBlob,
+  getThumbBlob,
+  updatePhotoMeta,
+  deletePhoto,
+  clearAllPhotos,
+  clearDemoPhotos
+} from './db.js';
+
+import {
+  formatDateLabel,
+  importImageFiles,
+  importZipPack,
+  loadDemoGallery
+} from './importer.js';
+
+const SETTINGS_KEY = 'galleryFrame.settings.v1';
+
+const DEFAULT_SETTINGS = {
+  theme: 'dark',           // 'dark' | 'light' | 'auto'
+  layout: 'matte',         // 'matte' | 'blur'
+  datePrecision: 'ym',     // 'ym' | 'ymd'
+  intervalMin: 5,          // default 5 minutes (slow museum pace)
+  order: 'shuffle',        // 'shuffle' | 'newest' | 'oldest'
+  sleepEnabled: true,
+  sleepStart: '23:00',
+  sleepEnd: '08:00',
+  tempWakeMin: 5,
+  autoGeocodeOnImport: true
+};
+
+const WEEKDAYS_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+
+const state = {
+  settings: loadSettings(),
+  photos: [],              // array of metadata objects
+  queue: [],               // ordered photo IDs
+  queueIndex: -1,
+  history: [],             // visited photo IDs for clean Previous navigation
+  historyPos: -1,
+  currentPhotoId: null,
+  activeLayer: 'a',        // alternates 'a' and 'b' for crossfade
+  layerUrls: { a: null, b: null },
+  isPaused: false,
+  isSleeping: false,
+  manualSleep: false,
+  tempWakeUntil: 0,
+  slideTimer: null,
+  hudTimer: null,
+  toastTimer: null,
+  wakeLock: null,
+  thumbUrls: [],
+  editingPhotoId: null,
+  editPreviewUrl: null
+};
+
+// DOM references
+const dom = {
+  html: document.documentElement,
+  metaThemeColor: document.getElementById('meta-theme-color'),
+  viewport: document.getElementById('artwork-viewport'),
+  layerA: document.getElementById('layer-a'),
+  layerB: document.getElementById('layer-b'),
+  imgA: document.getElementById('img-a'),
+  imgB: document.getElementById('img-b'),
+  blurA: document.getElementById('blur-a'),
+  blurB: document.getElementById('blur-b'),
+  emptyState: document.getElementById('empty-state'),
+  plaqueMeta: document.getElementById('plaque-meta'),
+  plaqueDate: document.getElementById('plaque-photo-date'),
+  plaqueSep: document.getElementById('plaque-photo-sep'),
+  plaqueLocation: document.getElementById('plaque-photo-location'),
+  clockTime: document.getElementById('clock-time'),
+  clockDate: document.getElementById('clock-date'),
+  hudBar: document.getElementById('hud-bar'),
+  hudPrev: document.getElementById('hud-prev'),
+  hudPause: document.getElementById('hud-pause'),
+  hudNext: document.getElementById('hud-next'),
+  hudSleep: document.getElementById('hud-sleep'),
+  hudSettings: document.getElementById('hud-settings'),
+  toast: document.getElementById('toast'),
+  sleepCurtain: document.getElementById('sleep-curtain'),
+  inputPhotos: document.getElementById('input-photos'),
+  inputZip: document.getElementById('input-zip'),
+
+  // Welcome buttons
+  welcomeImportPhotos: document.getElementById('welcome-import-photos'),
+  welcomeImportZip: document.getElementById('welcome-import-zip'),
+  welcomeDemo: document.getElementById('welcome-demo'),
+
+  // Settings modal
+  settingsModal: document.getElementById('settings-modal'),
+  closeSettings: document.getElementById('close-settings'),
+  tabButtons: Array.from(document.querySelectorAll('.tab-btn')),
+  tabAppearance: document.getElementById('tab-appearance'),
+  tabLibrary: document.getElementById('tab-library'),
+  segTheme: document.getElementById('seg-theme'),
+  segLayout: document.getElementById('seg-layout'),
+  segDatePrecision: document.getElementById('seg-date-precision'),
+  selectInterval: document.getElementById('select-interval'),
+  selectOrder: document.getElementById('select-order'),
+  toggleSleep: document.getElementById('toggle-sleep'),
+  inputSleepStart: document.getElementById('input-sleep-start'),
+  inputSleepEnd: document.getElementById('input-sleep-end'),
+  toggleGeocode: document.getElementById('toggle-geocode'),
+  storageSummary: document.getElementById('storage-summary'),
+  storagePersist: document.getElementById('storage-persist'),
+  btnImportPhotos: document.getElementById('btn-import-photos'),
+  btnImportZip: document.getElementById('btn-import-zip'),
+  btnLoadDemo: document.getElementById('btn-load-demo'),
+  btnClearDemo: document.getElementById('btn-clear-demo'),
+  btnClearAll: document.getElementById('btn-clear-all'),
+  importProgress: document.getElementById('import-progress'),
+  progressText: document.getElementById('progress-text'),
+  progressFill: document.getElementById('progress-fill'),
+  photoGrid: document.getElementById('photo-grid'),
+
+  // Edit single photo modal
+  editModal: document.getElementById('edit-modal'),
+  closeEdit: document.getElementById('close-edit'),
+  editPreview: document.getElementById('edit-preview'),
+  editDate: document.getElementById('edit-date'),
+  editLocation: document.getElementById('edit-location'),
+  editDelete: document.getElementById('edit-delete'),
+  editShowNow: document.getElementById('edit-show-now'),
+  editSave: document.getElementById('edit-save')
+};
+
+/* ---------- Settings Persistence ---------- */
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/* ---------- Theme, Layout & Clock ---------- */
+
+function resolveEffectiveTheme(now = new Date()) {
+  if (state.settings.theme === 'dark' || state.settings.theme === 'light') {
+    return state.settings.theme;
+  }
+  // Auto Day/Night: 07:00 - 18:30 Warm Ivory, Evening Deep Charcoal
+  const mins = now.getHours() * 60 + now.getMinutes();
+  return mins >= 7 * 60 && mins < 18 * 60 + 30 ? 'light' : 'dark';
+}
+
+function applyAppearance() {
+  const effectiveTheme = resolveEffectiveTheme();
+  dom.html.dataset.theme = effectiveTheme;
+  dom.html.dataset.layout = state.settings.layout;
+  if (dom.metaThemeColor) {
+    dom.metaThemeColor.content = effectiveTheme === 'light' ? '#f3efe6' : '#0c0c0e';
+  }
+}
+
+function updateClockAndSchedule() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const timeStr = `${hh}:${mm}`;
+  const dateStr = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS_ZH[now.getDay()]}`;
+
+  if (dom.clockTime.textContent !== timeStr) {
+    dom.clockTime.textContent = timeStr;
+  }
+  if (dom.clockDate.textContent !== dateStr) {
+    dom.clockDate.textContent = dateStr;
+  }
+
+  if (state.settings.theme === 'auto') {
+    applyAppearance();
+  }
+
+  evaluateSleepState(now);
+}
+
+/* ---------- Night Sleep Schedule ---------- */
+
+function parseHHMM(str) {
+  if (!str || !str.includes(':')) return 0;
+  const [h, m] = str.split(':').map(Number);
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function isWithinSleepWindow(now = new Date()) {
+  if (!state.settings.sleepEnabled) return false;
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const start = parseHHMM(state.settings.sleepStart);
+  const end = parseHHMM(state.settings.sleepEnd);
+  if (start === end) return false;
+  if (start < end) {
+    return cur >= start && cur < end;
+  }
+  // Overnight window (e.g. 23:00 -> 08:00)
+  return cur >= start || cur < end;
+}
+
+function setSleeping(shouldSleep) {
+  if (state.isSleeping === shouldSleep) return;
+  state.isSleeping = shouldSleep;
+  dom.sleepCurtain.classList.toggle('is-sleeping', shouldSleep);
+
+  if (shouldSleep) {
+    hideHud();
+    stopSlideshowTimer();
+  } else {
+    restartSlideshowTimer();
+  }
+}
+
+function evaluateSleepState(now = new Date()) {
+  if (state.manualSleep) {
+    setSleeping(true);
+    return;
+  }
+
+  const inSchedule = isWithinSleepWindow(now);
+  if (!inSchedule) {
+    state.tempWakeUntil = 0;
+    setSleeping(false);
+    return;
+  }
+
+  // Inside scheduled sleep window
+  if (Date.now() < state.tempWakeUntil) {
+    setSleeping(false);
+  } else {
+    setSleeping(true);
+  }
+}
+
+function enterManualSleep() {
+  state.manualSleep = true;
+  state.tempWakeUntil = 0;
+  closeSettingsModal();
+  setSleeping(true);
+}
+
+function handleWakeFromSleepCurtain() {
+  if (!state.isSleeping) return;
+
+  if (state.manualSleep) {
+    state.manualSleep = false;
+    setSleeping(false);
+    showToast('已喚醒相框');
+    return;
+  }
+
+  // Scheduled night wake: temporarily wake for configured minutes
+  const mins = state.settings.tempWakeMin || 5;
+  state.tempWakeUntil = Date.now() + mins * 60 * 1000;
+  setSleeping(false);
+  showToast(`夜間暫時喚醒 · ${mins} 分鐘後自動回黑`, 3200);
+}
+
+/* ---------- Screen Wake Lock ---------- */
+
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+      state.wakeLock = await navigator.wakeLock.request('screen');
+      state.wakeLock.addEventListener('release', () => {
+        state.wakeLock = null;
+      });
+    }
+  } catch {
+    // Gracefully ignore when unsupported or battery saver blocks it
+  }
+}
+
+/* ---------- Toast & HUD ---------- */
+
+function showToast(message, durationMs = 2400) {
+  dom.toast.textContent = message;
+  dom.toast.classList.add('is-visible');
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => {
+    dom.toast.classList.remove('is-visible');
+  }, durationMs);
+}
+
+function showHud() {
+  if (state.isSleeping || !dom.settingsModal.hidden || !dom.editModal.hidden) return;
+  dom.hudBar.classList.add('is-visible');
+  clearTimeout(state.hudTimer);
+  state.hudTimer = setTimeout(hideHud, 5000);
+}
+
+function hideHud() {
+  dom.hudBar.classList.remove('is-visible');
+  clearTimeout(state.hudTimer);
+}
+
+function toggleHud() {
+  if (dom.hudBar.classList.contains('is-visible')) {
+    hideHud();
+  } else {
+    showHud();
+  }
+}
+
+/* ---------- Slideshow Queue & Playback ---------- */
+
+function fisherYatesShuffle(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildQueue(avoidFirstId = null) {
+  const ids = state.photos.map((p) => p.id);
+  if (ids.length === 0) {
+    state.queue = [];
+    state.queueIndex = -1;
+    return;
+  }
+
+  if (state.settings.order === 'newest') {
+    state.queue = state.photos
+      .slice()
+      .sort((a, b) => (b.takenAt || '').localeCompare(a.takenAt || '') || b.addedAt - a.addedAt)
+      .map((p) => p.id);
+  } else if (state.settings.order === 'oldest') {
+    state.queue = state.photos
+      .slice()
+      .sort((a, b) => (a.takenAt || '9999').localeCompare(b.takenAt || '9999') || a.addedAt - b.addedAt)
+      .map((p) => p.id);
+  } else {
+    const shuffled = fisherYatesShuffle(ids);
+    if (avoidFirstId && shuffled.length > 1 && shuffled[0] === avoidFirstId) {
+      [shuffled[0], shuffled[shuffled.length - 1]] = [shuffled[shuffled.length - 1], shuffled[0]];
+    }
+    state.queue = shuffled;
+  }
+
+  state.queueIndex = -1;
+}
+
+function updatePlaqueForMeta(meta) {
+  if (!meta) {
+    dom.plaqueDate.textContent = '';
+    dom.plaqueLocation.textContent = '';
+    dom.plaqueSep.hidden = true;
+    return;
+  }
+
+  const dateText = formatDateLabel(meta.takenAt, state.settings.datePrecision);
+  const locText = (meta.location || '').trim();
+
+  dom.plaqueMeta.classList.add('is-fading');
+  setTimeout(() => {
+    dom.plaqueDate.textContent = dateText;
+    dom.plaqueLocation.textContent = locText;
+    dom.plaqueSep.hidden = !(dateText && locText);
+    dom.plaqueMeta.classList.remove('is-fading');
+  }, 240);
+}
+
+async function displayPhotoById(id, recordHistory = true) {
+  const meta = state.photos.find((p) => p.id === id);
+  if (!meta) return;
+
+  const blob = await getPhotoBlob(id);
+  if (!blob) return;
+
+  const objectUrl = URL.createObjectURL(blob);
+  const nextKey = state.activeLayer === 'a' ? 'b' : 'a';
+  const prevKey = state.activeLayer;
+
+  const nextLayer = nextKey === 'a' ? dom.layerA : dom.layerB;
+  const prevLayer = prevKey === 'a' ? dom.layerA : dom.layerB;
+  const nextImg = nextKey === 'a' ? dom.imgA : dom.imgB;
+  const nextBlur = nextKey === 'a' ? dom.blurA : dom.blurB;
+
+  // Preload & decode image before fading in so transition is tear-free
+  await new Promise((resolve) => {
+    nextImg.onload = () => resolve();
+    nextImg.onerror = () => resolve();
+    nextImg.src = objectUrl;
+  });
+
+  nextBlur.style.backgroundImage = `url("${objectUrl}")`;
+
+  // Swap visible layer
+  nextLayer.classList.add('is-visible');
+  prevLayer.classList.remove('is-visible');
+
+  // Revoke previous layer URL cleanly after crossfade finishes
+  const oldUrl = state.layerUrls[nextKey];
+  if (oldUrl) URL.revokeObjectURL(oldUrl);
+  state.layerUrls[nextKey] = objectUrl;
+
+  const prevUrlToKeep = state.layerUrls[prevKey];
+  state.activeLayer = nextKey;
+  state.currentPhotoId = id;
+
+  if (prevUrlToKeep) {
+    setTimeout(() => {
+      if (state.layerUrls[prevKey] === prevUrlToKeep && state.activeLayer !== prevKey) {
+        URL.revokeObjectURL(prevUrlToKeep);
+        state.layerUrls[prevKey] = null;
+      }
+    }, 1800);
+  }
+
+  updatePlaqueForMeta(meta);
+
+  if (recordHistory) {
+    // Truncate forward history if user navigated back then moved forward
+    if (state.historyPos < state.history.length - 1) {
+      state.history = state.history.slice(0, state.historyPos + 1);
+    }
+    if (state.history[state.history.length - 1] !== id) {
+      state.history.push(id);
+      if (state.history.length > 100) state.history.shift();
+      state.historyPos = state.history.length - 1;
+    }
+  }
+}
+
+async function showNextPhoto() {
+  if (state.photos.length === 0) return;
+
+  // If user stepped backward in history, step forward first
+  if (state.historyPos >= 0 && state.historyPos < state.history.length - 1) {
+    state.historyPos++;
+    await displayPhotoById(state.history[state.historyPos], false);
+    restartSlideshowTimer();
+    return;
+  }
+
+  state.queueIndex++;
+  if (state.queueIndex >= state.queue.length) {
+    buildQueue(state.currentPhotoId);
+    state.queueIndex = 0;
+  }
+
+  const nextId = state.queue[state.queueIndex];
+  if (nextId) {
+    await displayPhotoById(nextId, true);
+  }
+  restartSlideshowTimer();
+}
+
+async function showPrevPhoto() {
+  if (state.photos.length === 0) return;
+
+  if (state.historyPos > 0) {
+    state.historyPos--;
+    await displayPhotoById(state.history[state.historyPos], false);
+    restartSlideshowTimer();
+    return;
+  }
+
+  // Wrap to end of queue if no history yet
+  if (state.queue.length > 1) {
+    state.queueIndex = (state.queueIndex - 1 + state.queue.length) % state.queue.length;
+    await displayPhotoById(state.queue[state.queueIndex], false);
+    restartSlideshowTimer();
+  }
+}
+
+function stopSlideshowTimer() {
+  clearTimeout(state.slideTimer);
+  state.slideTimer = null;
+}
+
+function restartSlideshowTimer() {
+  stopSlideshowTimer();
+  if (state.isPaused || state.isSleeping || state.photos.length <= 1) return;
+  const ms = Math.max(10000, Math.round((state.settings.intervalMin || 5) * 60 * 1000));
+  state.slideTimer = setTimeout(() => {
+    showNextPhoto();
+  }, ms);
+}
+
+function togglePause() {
+  state.isPaused = !state.isPaused;
+  dom.hudPause.textContent = state.isPaused ? '繼續播放' : '暫停';
+  dom.hudPause.classList.toggle('is-active', state.isPaused);
+  if (state.isPaused) {
+    stopSlideshowTimer();
+    showToast('已暫停輪播');
+  } else {
+    restartSlideshowTimer();
+    showToast('已繼續輪播');
+  }
+}
+
+/* ---------- Library Loading & Sync ---------- */
+
+async function reloadLibrary(preferShowId = null) {
+  state.photos = await getAllMeta();
+
+  if (state.photos.length === 0) {
+    stopSlideshowTimer();
+    dom.emptyState.hidden = false;
+    dom.layerA.classList.remove('is-visible');
+    dom.layerB.classList.remove('is-visible');
+    state.currentPhotoId = null;
+    state.history = [];
+    state.historyPos = -1;
+    updatePlaqueForMeta(null);
+  } else {
+    dom.emptyState.hidden = true;
+    buildQueue(state.currentPhotoId);
+
+    const targetExists =
+      preferShowId && state.photos.some((p) => p.id === preferShowId);
+    const currentExists =
+      state.currentPhotoId && state.photos.some((p) => p.id === state.currentPhotoId);
+
+    if (targetExists) {
+      await displayPhotoById(preferShowId, true);
+    } else if (currentExists) {
+      const currentMeta = state.photos.find((p) => p.id === state.currentPhotoId);
+      updatePlaqueForMeta(currentMeta);
+    } else {
+      await showNextPhoto();
+    }
+    restartSlideshowTimer();
+  }
+
+  await refreshStorageInfo();
+  if (!dom.settingsModal.hidden && !dom.tabLibrary.hidden) {
+    await renderPhotoGrid();
+  }
+}
+
+async function refreshStorageInfo() {
+  const count = state.photos.length;
+  const totalBytes = state.photos.reduce((acc, p) => acc + (p.sizeBytes || 0), 0);
+  const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+  dom.storageSummary.textContent =
+    count === 0 ? '目前尚無照片' : `共 ${count} 張照片 · 約 ${mb} MB`;
+
+  const hasDemo = state.photos.some((p) => p.isDemo);
+  dom.btnClearDemo.hidden = !hasDemo;
+
+  const status = await getStorageStatus();
+  dom.storagePersist.textContent = status.persisted
+    ? '本機永久儲存：已啟用'
+    : '本機儲存：標準模式（建議加入主畫面）';
+}
+
+function revokeThumbUrls() {
+  for (const url of state.thumbUrls) {
+    URL.revokeObjectURL(url);
+  }
+  state.thumbUrls = [];
+}
+
+async function renderPhotoGrid() {
+  revokeThumbUrls();
+  dom.photoGrid.innerHTML = '';
+
+  if (state.photos.length === 0) {
+    const empty = document.createElement('p');
+    empty.style.cssText = 'grid-column:1/-1; color:var(--ink-muted); font-size:13px; text-align:center; padding:24px 0;';
+    empty.textContent = '尚未匯入照片。點選上方按鈕匯入 iPad 照片或 .zip 相片包。';
+    dom.photoGrid.appendChild(empty);
+    return;
+  }
+
+  const sorted = state.photos
+    .slice()
+    .sort((a, b) => b.addedAt - a.addedAt);
+
+  for (const meta of sorted) {
+    const tile = document.createElement('div');
+    tile.className = 'photo-tile';
+    tile.addEventListener('click', () => openEditModal(meta.id));
+
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = meta.location || meta.filename || '';
+    tile.appendChild(img);
+
+    if (meta.isDemo) {
+      const badge = document.createElement('span');
+      badge.className = 'photo-tile-badge';
+      badge.textContent = '示範';
+      tile.appendChild(badge);
+    }
+
+    const dateText = formatDateLabel(meta.takenAt, state.settings.datePrecision);
+    const labelText = [dateText, meta.location].filter(Boolean).join(' · ');
+    if (labelText) {
+      const cap = document.createElement('div');
+      cap.className = 'photo-tile-caption';
+      cap.textContent = labelText;
+      tile.appendChild(cap);
+    }
+
+    dom.photoGrid.appendChild(tile);
+
+    // Load thumbnail asynchronously
+    getThumbBlob(meta.id).then((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      state.thumbUrls.push(url);
+      img.src = url;
+    });
+  }
+}
+
+/* ---------- Settings & Edit Modals ---------- */
+
+function syncSettingsUi() {
+  const markSegmented = (container, value) => {
+    container.querySelectorAll('button').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.value === String(value));
+    });
+  };
+
+  markSegmented(dom.segTheme, state.settings.theme);
+  markSegmented(dom.segLayout, state.settings.layout);
+  markSegmented(dom.segDatePrecision, state.settings.datePrecision);
+
+  dom.selectInterval.value = String(state.settings.intervalMin);
+  dom.selectOrder.value = state.settings.order;
+  dom.toggleSleep.checked = Boolean(state.settings.sleepEnabled);
+  dom.inputSleepStart.value = state.settings.sleepStart || '23:00';
+  dom.inputSleepEnd.value = state.settings.sleepEnd || '08:00';
+  dom.toggleGeocode.checked = state.settings.autoGeocodeOnImport !== false;
+}
+
+async function openSettingsModal(initialTab = 'appearance') {
+  hideHud();
+  syncSettingsUi();
+  switchSettingsTab(initialTab);
+  dom.settingsModal.hidden = false;
+  await refreshStorageInfo();
+  if (initialTab === 'library') {
+    await renderPhotoGrid();
+  }
+}
+
+function closeSettingsModal() {
+  dom.settingsModal.hidden = true;
+  revokeThumbUrls();
+}
+
+async function switchSettingsTab(tabName) {
+  dom.tabButtons.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.tab === tabName);
+  });
+  dom.tabAppearance.hidden = tabName !== 'appearance';
+  dom.tabLibrary.hidden = tabName !== 'library';
+  if (tabName === 'library') {
+    await renderPhotoGrid();
+  }
+}
+
+async function openEditModal(photoId) {
+  const meta = state.photos.find((p) => p.id === photoId);
+  if (!meta) return;
+
+  state.editingPhotoId = photoId;
+  dom.editDate.value = meta.takenAt ? meta.takenAt.slice(0, 10) : '';
+  dom.editLocation.value = meta.location || '';
+
+  if (state.editPreviewUrl) {
+    URL.revokeObjectURL(state.editPreviewUrl);
+    state.editPreviewUrl = null;
+  }
+  const blob = await getThumbBlob(photoId);
+  if (blob) {
+    state.editPreviewUrl = URL.createObjectURL(blob);
+    dom.editPreview.src = state.editPreviewUrl;
+  }
+
+  dom.editModal.hidden = false;
+}
+
+function closeEditModal() {
+  dom.editModal.hidden = true;
+  state.editingPhotoId = null;
+  if (state.editPreviewUrl) {
+    URL.revokeObjectURL(state.editPreviewUrl);
+    state.editPreviewUrl = null;
+    dom.editPreview.removeAttribute('src');
+  }
+}
+
+/* ---------- Import Runners ---------- */
+
+function setImportBusy(busy, label = '', pct = 0) {
+  dom.importProgress.hidden = !busy;
+  dom.progressText.textContent = label;
+  dom.progressFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  dom.btnImportPhotos.disabled = busy;
+  dom.btnImportZip.disabled = busy;
+  dom.btnLoadDemo.disabled = busy;
+  dom.welcomeImportPhotos.disabled = busy;
+  dom.welcomeImportZip.disabled = busy;
+  dom.welcomeDemo.disabled = busy;
+}
+
+async function handlePhotoFilesSelected(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  await openSettingsModal('library');
+
+  setImportBusy(true, '準備匯入照片...', 2);
+  try {
+    const res = await importImageFiles(
+      fileList,
+      { autoGeocode: state.settings.autoGeocodeOnImport },
+      ({ current, total, label }) => {
+        setImportBusy(true, label, (current / Math.max(1, total)) * 100);
+      }
+    );
+    await reloadLibrary();
+    showToast(
+      res.failed > 0
+        ? `已匯入 ${res.imported} 張照片（略過 ${res.failed} 張）`
+        : `已成功匯入 ${res.imported} 張照片`
+    );
+  } catch (err) {
+    showToast(`匯入失敗：${err.message || '未知錯誤'}`, 4000);
+  } finally {
+    setImportBusy(false);
+    dom.inputPhotos.value = '';
+  }
+}
+
+async function handleZipSelected(fileList) {
+  const file = fileList && fileList[0];
+  if (!file) return;
+  await openSettingsModal('library');
+
+  setImportBusy(true, `正在讀取 ${file.name}...`, 4);
+  try {
+    const res = await importZipPack(
+      file,
+      { autoGeocode: state.settings.autoGeocodeOnImport },
+      ({ current, total, label }) => {
+        setImportBusy(true, label, (current / Math.max(1, total)) * 100);
+      }
+    );
+    await reloadLibrary();
+    showToast(
+      res.failed > 0
+        ? `相片包匯入 ${res.imported} 張（略過 ${res.failed} 張）`
+        : `已從相片包匯入 ${res.imported} 張照片`
+    );
+  } catch (err) {
+    showToast(`ZIP 匯入失敗：${err.message || '檔案格式錯誤'}`, 4500);
+  } finally {
+    setImportBusy(false);
+    dom.inputZip.value = '';
+  }
+}
+
+async function handleLoadDemo() {
+  setImportBusy(true, '正在產生示範畫作...', 15);
+  try {
+    const count = await loadDemoGallery(({ current, total, label }) => {
+      setImportBusy(true, label, (current / total) * 100);
+    });
+    await reloadLibrary();
+    closeSettingsModal();
+    showToast(`已載入 ${count} 幅示範畫作`);
+  } finally {
+    setImportBusy(false);
+  }
+}
+
+/* ---------- Touch Swipe & Keyboard Interactions ---------- */
+
+function bindGestures() {
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+
+  dom.viewport.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 1 || !dom.emptyState.hidden) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      tracking = true;
+    },
+    { passive: true }
+  );
+
+  dom.viewport.addEventListener(
+    'touchend',
+    (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        if (dx < 0) showNextPhoto();
+        else showPrevPhoto();
+      } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+        toggleHud();
+      }
+    },
+    { passive: true }
+  );
+
+  // Desktop mouse click support (for previewing on Windows PC)
+  dom.viewport.addEventListener('click', (e) => {
+    if (!dom.emptyState.hidden) return;
+    if (e.pointerType === 'touch') return; // handled by touchend
+    toggleHud();
+  });
+
+  // Keyboard shortcuts for quick desktop preview
+  window.addEventListener('keydown', (e) => {
+    if (!dom.settingsModal.hidden || !dom.editModal.hidden) {
+      if (e.key === 'Escape') {
+        if (!dom.editModal.hidden) closeEditModal();
+        else closeSettingsModal();
+      }
+      return;
+    }
+    if (state.isSleeping) {
+      handleWakeFromSleepCurtain();
+      return;
+    }
+    if (e.key === 'ArrowRight') showNextPhoto();
+    else if (e.key === 'ArrowLeft') showPrevPhoto();
+    else if (e.key === ' ') {
+      e.preventDefault();
+      togglePause();
+    }
+  });
+}
+
+/* ---------- Bind UI Events ---------- */
+
+function bindEvents() {
+  // HUD
+  dom.hudPrev.addEventListener('click', () => {
+    showPrevPhoto();
+    showHud();
+  });
+  dom.hudNext.addEventListener('click', () => {
+    showNextPhoto();
+    showHud();
+  });
+  dom.hudPause.addEventListener('click', () => {
+    togglePause();
+    showHud();
+  });
+  dom.hudSleep.addEventListener('click', enterManualSleep);
+  dom.hudSettings.addEventListener('click', () => openSettingsModal('appearance'));
+
+  // Sleep curtain wake
+  dom.sleepCurtain.addEventListener('click', handleWakeFromSleepCurtain);
+
+  // Welcome buttons
+  dom.welcomeImportPhotos.addEventListener('click', () => dom.inputPhotos.click());
+  dom.welcomeImportZip.addEventListener('click', () => dom.inputZip.click());
+  dom.welcomeDemo.addEventListener('click', handleLoadDemo);
+
+  // File inputs
+  dom.inputPhotos.addEventListener('change', (e) => handlePhotoFilesSelected(e.target.files));
+  dom.inputZip.addEventListener('change', (e) => handleZipSelected(e.target.files));
+
+  // Settings modal controls
+  dom.closeSettings.addEventListener('click', closeSettingsModal);
+  dom.settingsModal.addEventListener('click', (e) => {
+    if (e.target === dom.settingsModal) closeSettingsModal();
+  });
+  dom.tabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => switchSettingsTab(btn.dataset.tab));
+  });
+
+  // Segmented controls
+  dom.segTheme.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.theme = btn.dataset.value;
+    saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  });
+
+  dom.segLayout.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.layout = btn.dataset.value;
+    saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  });
+
+  dom.segDatePrecision.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.datePrecision = btn.dataset.value;
+    saveSettings();
+    syncSettingsUi();
+    const cur = state.photos.find((p) => p.id === state.currentPhotoId);
+    updatePlaqueForMeta(cur);
+  });
+
+  // Selects & Toggles
+  dom.selectInterval.addEventListener('change', () => {
+    state.settings.intervalMin = Number(dom.selectInterval.value) || 5;
+    saveSettings();
+    restartSlideshowTimer();
+  });
+
+  dom.selectOrder.addEventListener('change', () => {
+    state.settings.order = dom.selectOrder.value;
+    saveSettings();
+    buildQueue(state.currentPhotoId);
+    showToast('已更新播放順序');
+  });
+
+  dom.toggleSleep.addEventListener('change', () => {
+    state.settings.sleepEnabled = dom.toggleSleep.checked;
+    saveSettings();
+    evaluateSleepState();
+  });
+
+  dom.inputSleepStart.addEventListener('change', () => {
+    state.settings.sleepStart = dom.inputSleepStart.value || '23:00';
+    saveSettings();
+    evaluateSleepState();
+  });
+
+  dom.inputSleepEnd.addEventListener('change', () => {
+    state.settings.sleepEnd = dom.inputSleepEnd.value || '08:00';
+    saveSettings();
+    evaluateSleepState();
+  });
+
+  dom.toggleGeocode.addEventListener('change', () => {
+    state.settings.autoGeocodeOnImport = dom.toggleGeocode.checked;
+    saveSettings();
+  });
+
+  // Library actions
+  dom.btnImportPhotos.addEventListener('click', () => dom.inputPhotos.click());
+  dom.btnImportZip.addEventListener('click', () => dom.inputZip.click());
+  dom.btnLoadDemo.addEventListener('click', handleLoadDemo);
+
+  dom.btnClearDemo.addEventListener('click', async () => {
+    const removed = await clearDemoPhotos();
+    await reloadLibrary();
+    showToast(`已移除 ${removed} 幅示範畫作`);
+  });
+
+  dom.btnClearAll.addEventListener('click', async () => {
+    if (state.photos.length === 0) return;
+    if (!window.confirm(`確定要清空這台 iPad 相框內的全部 ${state.photos.length} 張照片嗎？（不會影響原圖）`)) {
+      return;
+    }
+    await clearAllPhotos();
+    await reloadLibrary();
+    showToast('已清空所有照片');
+  });
+
+  // Edit single photo modal
+  dom.closeEdit.addEventListener('click', closeEditModal);
+  dom.editModal.addEventListener('click', (e) => {
+    if (e.target === dom.editModal) closeEditModal();
+  });
+
+  dom.editSave.addEventListener('click', async () => {
+    if (!state.editingPhotoId) return;
+    const rawDate = dom.editDate.value.trim();
+    const location = dom.editLocation.value.trim();
+    const takenAt = rawDate
+      ? rawDate.length === 10
+        ? `${rawDate}T12:00:00`
+        : rawDate
+      : '';
+
+    await updatePhotoMeta(state.editingPhotoId, { takenAt, location });
+    const editedId = state.editingPhotoId;
+    closeEditModal();
+    await reloadLibrary(state.currentPhotoId === editedId ? editedId : null);
+    showToast('已儲存銘牌資訊');
+  });
+
+  dom.editShowNow.addEventListener('click', async () => {
+    const id = state.editingPhotoId;
+    closeEditModal();
+    closeSettingsModal();
+    if (id) {
+      await displayPhotoById(id, true);
+      restartSlideshowTimer();
+    }
+  });
+
+  dom.editDelete.addEventListener('click', async () => {
+    if (!state.editingPhotoId) return;
+    if (!window.confirm('確定要從相框中移除這張照片嗎？')) return;
+    const id = state.editingPhotoId;
+    closeEditModal();
+    await deletePhoto(id);
+    await reloadLibrary();
+    showToast('已移除照片');
+  });
+
+  // Visibility wake lock re-acquisition
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      updateClockAndSchedule();
+    }
+  });
+}
+
+/* ---------- Service Worker Registration ---------- */
+
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('Service Worker registration skipped:', err);
+      });
+    });
+  }
+}
+
+/* ---------- Bootstrap ---------- */
+
+async function init() {
+  applyAppearance();
+  syncSettingsUi();
+  bindGestures();
+  bindEvents();
+  registerServiceWorker();
+
+  updateClockAndSchedule();
+  setInterval(updateClockAndSchedule, 1000);
+
+  await openDB();
+  await requestPersistentStorage();
+  await reloadLibrary();
+  await requestWakeLock();
+}
+
+init();
