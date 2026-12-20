@@ -392,11 +392,62 @@ def save_geocode_cache(cache: Dict[str, str]) -> None:
         pass
 
 
+TAIWAN_PART_MAP: Dict[str, str] = {
+    # Countries & microstates
+    "意大利": "義大利",
+    "澳大利亞": "澳洲",
+    "新西蘭": "紐西蘭",
+    "大韓民國": "韓國",
+    "美利堅合眾國": "美國",
+    "法蘭西共和國": "法國",
+    "德意志聯邦共和國": "德國",
+    "瑞士聯邦": "瑞士",
+    "西班牙王國": "西班牙",
+    "荷蘭王國": "荷蘭",
+    "Civitas Vaticana - Città del Vaticano": "梵蒂岡",
+    "Città del Vaticano": "梵蒂岡",
+    "Vatican City": "梵蒂岡",
+    # Major cities / regions (Taiwan phrasing & concise plaque labels)
+    "Roma Capitale": "羅馬",
+    "Roma": "羅馬",
+    "Firenze": "佛羅倫斯",
+    "Pisa": "比薩",
+    "Verona": "維洛納",
+    "Toscana": "托斯卡納",
+    "Venezia": "威尼斯",
+    "Milano": "米蘭",
+    "布里斯班": "布里斯本",
+    "悉尼": "雪梨",
+    "Gold Coast": "黃金海岸",
+    "Queensland": "昆士蘭",
+    "Los Angeles County": "洛杉磯",
+    "Monterey County": "蒙特瑞",
+    "蒙特雷": "蒙特瑞",
+    "Napa County": "納帕",
+    "餘市町": "余市町",
+}
+
+
+def normalize_taiwan_label(label: str) -> str:
+    """Polishes country/city names into natural Taiwan Traditional Chinese & concise plaque text."""
+    if not label:
+        return ""
+    if label in TAIWAN_PART_MAP:
+        return TAIWAN_PART_MAP[label]
+    parts = [p.strip() for p in label.split(" · ") if p.strip()]
+    normalized: List[str] = []
+    for p in parts:
+        mapped = TAIWAN_PART_MAP.get(p, p)
+        if mapped and mapped not in normalized:
+            normalized.append(mapped)
+    return " · ".join(normalized)
+
+
 def reverse_geocode_zh_tw(lat: float, lon: float, cache: Dict[str, str]) -> str:
     # Versioned cache key so old BigDataCloud/Simplified entries are cleanly superseded
     key = f"v2:{lat:.2f},{lon:.2f}"
     if key in cache:
-        return cache[key]
+        return normalize_taiwan_label(cache[key])
 
     try:
         # 1. Query strict Traditional Chinese (zh-TW)
@@ -433,6 +484,7 @@ def reverse_geocode_zh_tw(lat: float, lon: float, cache: Dict[str, str]) -> str:
         else:
             label = part1 or part2 or ""
 
+        label = normalize_taiwan_label(label)
         cache[key] = label
         return label
     except Exception as exc:

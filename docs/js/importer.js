@@ -138,6 +138,54 @@ function delay(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+const TAIWAN_PART_MAP = {
+  '意大利': '義大利',
+  '澳大利亞': '澳洲',
+  '新西蘭': '紐西蘭',
+  '大韓民國': '韓國',
+  '美利堅合眾國': '美國',
+  '法蘭西共和國': '法國',
+  '德意志聯邦共和國': '德國',
+  '瑞士聯邦': '瑞士',
+  '西班牙王國': '西班牙',
+  '荷蘭王國': '荷蘭',
+  'Civitas Vaticana - Città del Vaticano': '梵蒂岡',
+  'Città del Vaticano': '梵蒂岡',
+  'Vatican City': '梵蒂岡',
+  'Roma Capitale': '羅馬',
+  'Roma': '羅馬',
+  'Firenze': '佛羅倫斯',
+  'Pisa': '比薩',
+  'Verona': '維洛納',
+  'Toscana': '托斯卡納',
+  'Venezia': '威尼斯',
+  'Milano': '米蘭',
+  '布里斯班': '布里斯本',
+  '悉尼': '雪梨',
+  'Gold Coast': '黃金海岸',
+  'Queensland': '昆士蘭',
+  'Los Angeles County': '洛杉磯',
+  'Monterey County': '蒙特瑞',
+  '蒙特雷': '蒙特瑞',
+  'Napa County': '納帕',
+  '餘市町': '余市町'
+};
+
+function normalizeTaiwanLabel(label) {
+  if (!label) return '';
+  if (TAIWAN_PART_MAP[label]) return TAIWAN_PART_MAP[label];
+  const parts = label
+    .split(' · ')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const out = [];
+  for (const p of parts) {
+    const mapped = TAIWAN_PART_MAP[p] || p;
+    if (mapped && !out.includes(mapped)) out.push(mapped);
+  }
+  return out.join(' · ');
+}
+
 export async function reverseGeocodeZhTw(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return '';
@@ -172,8 +220,9 @@ export async function reverseGeocodeZhTw(lat, lon) {
       }
     }
 
-    const label =
+    const rawLabel =
       part1 && part2 && part1 !== part2 ? `${part1} · ${part2}` : part1 || part2 || '';
+    const label = normalizeTaiwanLabel(rawLabel);
     geocodeCache.set(key, label);
     return label;
   } catch {
