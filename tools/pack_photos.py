@@ -101,18 +101,76 @@ def _parse_ifd(buf: bytes, tiff_start: int, ifd_offset: int, le: bool) -> Dict[i
                     n, d = struct.unpack_from(endian + "II", buf, p)
                     vals.append(0.0 if d == 0 else n / d)
             entries[tag] = vals
+        elif typ == 10:
+            vals = []
+            for j in range(num):
+                p = data_off + j * 8
+                if p + 8 <= len(buf):
+                    n, d = struct.unpack_from(endian + "ii", buf, p)
+                    vals.append(0.0 if d == 0 else n / d)
+            entries[tag] = vals
     return entries
 
 
-def _dms_to_decimal(dms: Any, ref: Any) -> Optional[float]:
-    if not isinstance(dms, list) or len(dms) < 3:
+def _to_float(v: Any) -> Optional[float]:
+    try:
+        return float(v)
+    except Exception:
+        if isinstance(v, tuple) and len(v) == 2 and v[1] != 0:
+            return float(v[0]) / float(v[1])
         return None
-    val = float(dms[0]) + float(dms[1]) / 60.0 + float(dms[2]) / 3600.0
+
+
+def _dms_to_decimal(dms: Any, ref: Any) -> Optional[float]:
+    if not isinstance(dms, (list, tuple)) or len(dms) < 3:
+        return None
+    d0, d1, d2 = _to_float(dms[0]), _to_float(dms[1]), _to_float(dms[2])
+    if d0 is None or d1 is None or d2 is None:
+        return None
+    val = d0 + d1 / 60.0 + d2 / 3600.0
+    if isinstance(ref, bytes):
+        ref = ref.decode("ascii", errors="ignore").strip()
+    if isinstance(ref, str):
+        ref = ref.strip().upper()
     if ref in ("S", "W"):
         val = -val
     if abs(val) < 1e-6:
         return None
     return val
+
+
+def extract_pillow_exif(raw_bytes: bytes) -> Tuple[str, Optional[Tuple[float, float]]]:
+    """Full-format EXIF extraction via Pillow (supports JPEG, HEIC, WebP, PNG, large EXIF blocks)."""
+    if not HAS_PIL:
+        return "", None
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            exif = img.getexif()
+            if not exif:
+                return "", None
+
+            raw_date = exif.get(0x0132)
+            try:
+                exif_ifd = exif.get_ifd(0x8769)
+                if exif_ifd:
+                    raw_date = exif_ifd.get(0x9003) or exif_ifd.get(0x9004) or raw_date
+            except Exception:
+                pass
+            taken_at = parse_exif_date(raw_date if isinstance(raw_date, str) else "")
+
+            gps = None
+            try:
+                gps_ifd = exif.get_ifd(0x8825)
+                if gps_ifd:
+                    lat = _dms_to_decimal(gps_ifd.get(2), gps_ifd.get(1))
+                    lon = _dms_to_decimal(gps_ifd.get(4), gps_ifd.get(3))
+                    if lat is not None and lon is not None:
+                        gps = (lat, lon)
+            except Exception:
+                pass
+            return taken_at, gps
+    except Exception:
+        return "", None
 
 
 def parse_exif_date(raw: Optional[str]) -> str:
@@ -264,13 +322,14 @@ def reverse_geocode_zh_tw(lat: float, lon: float, cache: Dict[str, str]) -> str:
     )
     req = urllib.request.Request(url, headers={"User-Agent": "GalleryFramePacker/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=6) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
         label = format_zh_location(payload)
         cache[key] = label
         time.sleep(0.15)  # Gentle pacing
         return label
-    except (urllib.error.URLError, TimeoutError, Exception):
+    except Exception as exc:
+        print(f"       [地名查詢失敗] ({lat:.4f}, {lon:.4f}) -> {exc}")
         return ""
 
 
@@ -457,6 +516,7 @@ def main() -> int:
     geo_cache = load_geocode_cache()
     manifest_photos: List[Dict[str, Any]] = []
     skipped = 0
+    gps_found_count = 0
 
     print(f"找到 {len(items)} 張照片，開始處理並打包至：{out_path.name}")
     print("-" * 60)
@@ -468,7 +528,10 @@ def main() -> int:
             ext = item["ext"]
             try:
                 raw_bytes = item["read_image"]()
-                exif_date, exif_gps = parse_jpeg_exif_bytes(raw_bytes)
+                pil_date, pil_gps = extract_pillow_exif(raw_bytes)
+                raw_exif_date, raw_exif_gps = parse_jpeg_exif_bytes(raw_bytes)
+                exif_date = pil_date or raw_exif_date
+                exif_gps = pil_gps or raw_exif_gps
 
                 json_date, json_gps = "", None
                 if item["read_json"]:
@@ -479,6 +542,8 @@ def main() -> int:
                     taken_at = datetime.datetime.fromtimestamp(item["mtime"]).strftime("%Y-%m-%dT%H:%M:%S")
 
                 gps = exif_gps or json_gps
+                if gps:
+                    gps_found_count += 1
                 location = ""
                 if gps and not args.no_geocode:
                     location = reverse_geocode_zh_tw(gps[0], gps[1], geo_cache)
@@ -509,7 +574,12 @@ def main() -> int:
                 })
 
                 date_disp = taken_at[:10] if taken_at else "無日期"
-                loc_disp = location or "無地點"
+                if location:
+                    loc_disp = location
+                elif gps:
+                    loc_disp = f"有GPS但查無地名 ({gps[0]:.3f},{gps[1]:.3f})"
+                else:
+                    loc_disp = "檔案內無 GPS 座標"
                 print(f"[{idx:03d}/{len(items):03d}] {fname}  ->  {date_disp} | {loc_disp}")
             except Exception as exc:
                 skipped += 1
@@ -533,7 +603,11 @@ def main() -> int:
 
     size_mb = out_path.stat().st_size / (1024 * 1024)
     print("-" * 60)
-    print(f"打包完成！成功 {len(manifest_photos)} 張，略過 {skipped} 張。")
+    print(f"打包完成！成功 {len(manifest_photos)} 張（其中 {gps_found_count} 張含 GPS 座標），略過 {skipped} 張。")
+    if gps_found_count == 0 and manifest_photos:
+        print("[提示] 這批檔案的 EXIF 裡都沒有 GPS 座標。")
+        print("       常見原因：Google 相簿的「推估地點」或未開「分享地點」的共用相簿下載時不會寫入 EXIF。")
+        print("       解法：若整包屬於同趟旅行可加上 --default-location \"地點\"，或改用 Google Takeout（含 .json）匯出。")
     print(f"輸出檔案：{out_path}（{size_mb:.1f} MB）")
     print("請將這個 .zip 檔傳到 iPad「檔案」App，再打開相框的「匯入相片包 (.zip)」即可一鍵離線匯入！")
     return 0

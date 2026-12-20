@@ -27,13 +27,17 @@ function readAscii(view, offset, length) {
   return out.trim();
 }
 
-function readRationals(view, offset, count, littleEndian) {
+function readRationals(view, offset, count, littleEndian, signed = false) {
   const values = [];
   for (let i = 0; i < count; i++) {
     const pos = offset + i * 8;
     if (pos + 8 > view.byteLength) return null;
-    const num = view.getUint32(pos, littleEndian);
-    const den = view.getUint32(pos + 4, littleEndian);
+    const num = signed
+      ? view.getInt32(pos, littleEndian)
+      : view.getUint32(pos, littleEndian);
+    const den = signed
+      ? view.getInt32(pos + 4, littleEndian)
+      : view.getUint32(pos + 4, littleEndian);
     values.push(den === 0 ? 0 : num / den);
   }
   return values;
@@ -80,7 +84,9 @@ function parseIfdEntries(view, tiffStart, ifdOffset, littleEndian) {
     } else if (type === 4 && numValues === 1) {
       entries.set(tag, view.getUint32(dataOffset, littleEndian));
     } else if (type === 5) {
-      entries.set(tag, readRationals(view, dataOffset, numValues, littleEndian));
+      entries.set(tag, readRationals(view, dataOffset, numValues, littleEndian, false));
+    } else if (type === 10) {
+      entries.set(tag, readRationals(view, dataOffset, numValues, littleEndian, true));
     }
   }
   return entries;
