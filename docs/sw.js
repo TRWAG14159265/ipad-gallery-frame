@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gallery-frame-v1.1.0';
+const CACHE_NAME = 'gallery-frame-v1.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -17,7 +17,16 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) =>
+      // Use cache:'reload' so installing a new SW never copies stale HTTP cache
+      Promise.all(
+        APP_SHELL.map((url) =>
+          fetch(url, { cache: 'reload' })
+            .then((res) => (res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -41,30 +50,32 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never cache external requests (such as optional reverse-geocoding during import)
-  if (url.origin !== self.location.origin) {
+  // Never intercept external requests (optional reverse geocoding) or version.json checks
+  if (url.origin !== self.location.origin || url.pathname.endsWith('/version.json')) {
     return;
   }
 
-  // Cache-first for app shell so the frame launches instantaneously offline
+  // Network-First with fast cache fallback:
+  // - When online: always fetches fresh updates cleanly and refreshes offline cache
+  // - When offline / airplane mode: falls back immediately to local cached app shell
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(req).then((response) => {
+    fetch(req, { cache: 'no-cache' })
+      .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          const cacheKey = url.search ? new Request(url.origin + url.pathname) : req;
+          caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone));
         }
         return response;
-      }).catch(() => {
-        // Fallback to index.html for navigation requests while offline
-        if (req.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return new Response('Offline', { status: 503, statusText: 'Offline' });
-      });
-    })
+      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
+        })
+      )
   );
 });

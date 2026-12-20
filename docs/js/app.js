@@ -23,6 +23,7 @@ import {
   loadDemoGallery
 } from './importer.js';
 
+const APP_VERSION = 'v1.2.0';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
@@ -99,10 +100,16 @@ const dom = {
   welcomeImportPhotos: document.getElementById('welcome-import-photos'),
   welcomeImportZip: document.getElementById('welcome-import-zip'),
   welcomeDemo: document.getElementById('welcome-demo'),
+  welcomeVersionLabel: document.getElementById('welcome-version-label'),
+  welcomeUpdateBtn: document.getElementById('welcome-update-btn'),
 
   // Settings modal
   settingsModal: document.getElementById('settings-modal'),
   closeSettings: document.getElementById('close-settings'),
+  headerVersionPill: document.getElementById('header-version-pill'),
+  settingsVersionLabel: document.getElementById('settings-version-label'),
+  updateStatusText: document.getElementById('update-status-text'),
+  btnCheckUpdate: document.getElementById('btn-check-update'),
   tabButtons: Array.from(document.querySelectorAll('.tab-btn')),
   tabAppearance: document.getElementById('tab-appearance'),
   tabLibrary: document.getElementById('tab-library'),
@@ -928,6 +935,8 @@ function bindEvents() {
   dom.welcomeImportPhotos.addEventListener('click', () => dom.inputPhotos.click());
   dom.welcomeImportZip.addEventListener('click', () => dom.inputZip.click());
   dom.welcomeDemo.addEventListener('click', handleLoadDemo);
+  dom.welcomeUpdateBtn.addEventListener('click', handleCheckAndForceUpdate);
+  dom.btnCheckUpdate.addEventListener('click', handleCheckAndForceUpdate);
 
   // File inputs
   dom.inputPhotos.addEventListener('change', (e) => handlePhotoFilesSelected(e.target.files));
@@ -1087,13 +1096,82 @@ function bindEvents() {
   });
 }
 
+/* ---------- In-App Version Check & Force Update (Preserves IndexedDB Photos) ---------- */
+
+function renderVersionLabels() {
+  if (dom.welcomeVersionLabel) dom.welcomeVersionLabel.textContent = `版本 ${APP_VERSION}`;
+  if (dom.headerVersionPill) dom.headerVersionPill.textContent = APP_VERSION;
+  if (dom.settingsVersionLabel) dom.settingsVersionLabel.textContent = APP_VERSION;
+}
+
+async function handleCheckAndForceUpdate() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    showToast('目前處於離線狀態，請先連接 Wi-Fi 再檢查更新', 3200);
+    if (dom.updateStatusText) {
+      dom.updateStatusText.textContent = '目前離線中，請連接 Wi-Fi 後再試';
+    }
+    return;
+  }
+
+  const origLabel = dom.btnCheckUpdate ? dom.btnCheckUpdate.textContent : '';
+  if (dom.btnCheckUpdate) {
+    dom.btnCheckUpdate.disabled = true;
+    dom.btnCheckUpdate.textContent = '更新中...';
+  }
+  if (dom.updateStatusText) {
+    dom.updateStatusText.textContent = '正在連線檢查最新版本...';
+  }
+
+  try {
+    let remoteVersion = null;
+    try {
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const info = await res.json();
+        remoteVersion = info.version || null;
+      }
+    } catch {
+      // Proceed to clear cache & reload anyway
+    }
+
+    // Clear ONLY App Shell caches (IndexedDB photos & localStorage settings stay 100% untouched!)
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+
+    const msg =
+      remoteVersion && remoteVersion !== APP_VERSION
+        ? `發現新版 ${remoteVersion}，正在重新載入...`
+        : `已清除舊介面快取（最新 ${remoteVersion || APP_VERSION}），正在重新載入...`;
+    showToast(msg, 2200);
+    if (dom.updateStatusText) dom.updateStatusText.textContent = msg;
+
+    setTimeout(() => {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}?updated=${Date.now()}`;
+      window.location.replace(cleanUrl);
+    }, 650);
+  } catch (err) {
+    showToast(`更新失敗：${err.message || '請稍後再試'}`, 3500);
+    if (dom.btnCheckUpdate) {
+      dom.btnCheckUpdate.disabled = false;
+      dom.btnCheckUpdate.textContent = origLabel || '檢查並更新程式';
+    }
+  }
+}
+
 /* ---------- Service Worker Registration ---------- */
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('./sw.js')
+        .register('./sw.js', { updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch((err) => {
           console.warn('Service Worker registration skipped:', err);
@@ -1105,6 +1183,7 @@ function registerServiceWorker() {
 /* ---------- Bootstrap ---------- */
 
 async function init() {
+  renderVersionLabels();
   applyAppearance();
   syncSettingsUi();
   bindGestures();

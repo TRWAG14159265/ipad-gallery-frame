@@ -52,6 +52,10 @@
               載入 3 幅示範畫作預覽效果
             </button>
           </div>
+          <div class="welcome-version">
+            <span id="welcome-version-label">版本 v1.2.0</span>
+            <button type="button" class="link-btn" id="welcome-update-btn">檢查並更新程式</button>
+          </div>
         </div>
       </div>
     </section>
@@ -95,7 +99,7 @@
   <div class="modal-backdrop" id="settings-modal" hidden>
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-header">
-        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫</h2>
+        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.2.0</span></h2>
         <button type="button" class="icon-close-btn" id="close-settings" aria-label="關閉">×</button>
       </div>
 
@@ -212,6 +216,18 @@
                 <span>→</span>
                 <input type="time" class="time-input" id="input-sleep-end" value="08:00" />
               </div>
+            </div>
+          </div>
+
+          <div class="setting-section">
+            <h3 class="setting-section-title">程式版本與更新</h3>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.2.0</strong></div>
+                <div class="setting-sub" id="update-status-text">只會重抓最新介面程式，絕不會刪除已匯入的照片與設定</div>
+              </div>
+              <button type="button" class="btn btn-sm" id="btn-check-update">檢查並更新程式</button>
             </div>
           </div>
         </div>
