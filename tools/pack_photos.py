@@ -386,7 +386,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="將照片資料夾或 Google 相簿 ZIP 打包成 iPad 美術館數位相框離線相片包 (.zip)"
     )
-    parser.add_argument("source", help="照片資料夾路徑，或 Google 相簿下載的 .zip 路徑")
+    parser.add_argument("source", nargs="?", help="照片資料夾路徑，或 Google 相簿下載的 .zip 路徑（留空會進入互動選擇）")
     parser.add_argument("-o", "--output", help="輸出的 .zip 檔案路徑（預設自動命名於目前目錄）")
     parser.add_argument("--max-size", type=int, default=2224, help="長邊最大像素（預設 2224，符合 iPad Air 3 原生解析度）")
     parser.add_argument("--quality", type=int, default=88, help="JPEG 畫質 1-95（預設 88）")
@@ -394,7 +394,38 @@ def main() -> int:
     parser.add_argument("--default-location", default="", help="若照片無 GPS 時套用的預設地點名稱（例如：日本 · 京都）")
     args = parser.parse_args()
 
-    src = Path(args.source).expanduser().resolve()
+    source_str = args.source
+    if not source_str:
+        print("============================================================")
+        print("  Gallery Frame — Windows 相片批次打包工具 (for iPad Air 3)")
+        print("============================================================")
+        print("使用方式 1：直接把「照片資料夾」或「Google 相簿 .zip」拖曳到 pack_photos.bat 圖示上")
+        print("使用方式 2：把資料夾或 .zip 路徑貼在下方按 Enter（或直接按 Enter 跳出視窗選資料夾）")
+        print()
+        try:
+            raw_in = input("請貼上路徑（直接按 Enter 開啟資料夾選擇視窗）：").strip().strip('"').strip("'")
+        except EOFError:
+            raw_in = ""
+        if raw_in:
+            source_str = raw_in
+        else:
+            try:
+                import tkinter as tk
+                from tkinter import filedialog
+                root_tk = tk.Tk()
+                root_tk.withdraw()
+                root_tk.attributes("-topmost", True)
+                picked = filedialog.askdirectory(title="請選擇要打包的照片資料夾")
+                root_tk.destroy()
+                source_str = picked
+            except Exception:
+                source_str = ""
+
+    if not source_str:
+        print("未選擇任何資料夾或檔案，已取消。")
+        return 0
+
+    src = Path(source_str).expanduser().resolve()
     if not src.exists():
         print(f"[錯誤] 找不到來源路徑：{src}", file=sys.stderr)
         return 1
