@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS = {
   theme: 'dark',           // 'dark' | 'light' | 'auto'
   layout: 'matte',         // 'matte' | 'blur'
   datePrecision: 'ym',     // 'ym' | 'ymd'
+  showClock: true,
   intervalMin: 5,          // default 5 minutes (slow museum pace)
   order: 'shuffle',        // 'shuffle' | 'newest' | 'oldest'
   sleepEnabled: true,
@@ -79,12 +80,14 @@ const dom = {
   plaqueDate: document.getElementById('plaque-photo-date'),
   plaqueSep: document.getElementById('plaque-photo-sep'),
   plaqueLocation: document.getElementById('plaque-photo-location'),
+  plaqueClock: document.querySelector('.plaque-clock'),
   clockTime: document.getElementById('clock-time'),
   clockDate: document.getElementById('clock-date'),
   hudBar: document.getElementById('hud-bar'),
   hudPrev: document.getElementById('hud-prev'),
   hudPause: document.getElementById('hud-pause'),
   hudNext: document.getElementById('hud-next'),
+  hudFullscreen: document.getElementById('hud-fullscreen'),
   hudSleep: document.getElementById('hud-sleep'),
   hudSettings: document.getElementById('hud-settings'),
   toast: document.getElementById('toast'),
@@ -106,6 +109,7 @@ const dom = {
   segTheme: document.getElementById('seg-theme'),
   segLayout: document.getElementById('seg-layout'),
   segDatePrecision: document.getElementById('seg-date-precision'),
+  toggleClock: document.getElementById('toggle-clock'),
   selectInterval: document.getElementById('select-interval'),
   selectOrder: document.getElementById('select-order'),
   toggleSleep: document.getElementById('toggle-sleep'),
@@ -170,8 +174,44 @@ function applyAppearance() {
   const effectiveTheme = resolveEffectiveTheme();
   dom.html.dataset.theme = effectiveTheme;
   dom.html.dataset.layout = state.settings.layout;
+  if (dom.plaqueClock) {
+    dom.plaqueClock.hidden = state.settings.showClock === false;
+  }
   if (dom.metaThemeColor) {
     dom.metaThemeColor.content = effectiveTheme === 'light' ? '#f3efe6' : '#0c0c0e';
+  }
+}
+
+function isFullscreenActive() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function updateFullscreenButton() {
+  if (!dom.hudFullscreen) return;
+  const active = isFullscreenActive();
+  dom.hudFullscreen.textContent = active ? '退出全螢幕' : '全螢幕';
+  dom.hudFullscreen.classList.toggle('is-active', active);
+}
+
+async function toggleFullscreen() {
+  try {
+    if (isFullscreenActive()) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else {
+      const el = document.documentElement;
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else {
+        showToast('此 iPadOS 模式不支援網頁全螢幕，系統狀態列為蘋果限制', 3600);
+        return;
+      }
+    }
+    hideHud();
+  } catch {
+    showToast('iPadOS 主畫面網頁模式限制無法隱藏系統狀態列', 3600);
   }
 }
 
@@ -642,6 +682,7 @@ function syncSettingsUi() {
   markSegmented(dom.segLayout, state.settings.layout);
   markSegmented(dom.segDatePrecision, state.settings.datePrecision);
 
+  dom.toggleClock.checked = state.settings.showClock !== false;
   dom.selectInterval.value = String(state.settings.intervalMin);
   dom.selectOrder.value = state.settings.order;
   dom.toggleSleep.checked = Boolean(state.settings.sleepEnabled);
@@ -873,8 +914,12 @@ function bindEvents() {
     togglePause();
     showHud();
   });
+  dom.hudFullscreen.addEventListener('click', toggleFullscreen);
   dom.hudSleep.addEventListener('click', enterManualSleep);
   dom.hudSettings.addEventListener('click', () => openSettingsModal('appearance'));
+
+  document.addEventListener('fullscreenchange', updateFullscreenButton);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
 
   // Sleep curtain wake
   dom.sleepCurtain.addEventListener('click', handleWakeFromSleepCurtain);
@@ -927,6 +972,12 @@ function bindEvents() {
   });
 
   // Selects & Toggles
+  dom.toggleClock.addEventListener('change', () => {
+    state.settings.showClock = dom.toggleClock.checked;
+    saveSettings();
+    applyAppearance();
+  });
+
   dom.selectInterval.addEventListener('change', () => {
     state.settings.intervalMin = Number(dom.selectInterval.value) || 5;
     saveSettings();
@@ -1041,9 +1092,12 @@ function bindEvents() {
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
-        console.warn('Service Worker registration skipped:', err);
-      });
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then((reg) => reg.update().catch(() => {}))
+        .catch((err) => {
+          console.warn('Service Worker registration skipped:', err);
+        });
     });
   }
 }

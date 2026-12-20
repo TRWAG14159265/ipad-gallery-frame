@@ -76,6 +76,7 @@
     <button type="button" class="hud-btn" id="hud-pause" aria-label="暫停或繼續">暫停</button>
     <button type="button" class="hud-btn" id="hud-next" aria-label="下一張">下一張 →</button>
     <span class="hud-divider"></span>
+    <button type="button" class="hud-btn" id="hud-fullscreen" aria-label="切換全螢幕">全螢幕</button>
     <button type="button" class="hud-btn" id="hud-sleep" aria-label="立即休眠">立即休眠</button>
     <button type="button" class="hud-btn" id="hud-settings" aria-label="設定與相片">設定與相片</button>
   </nav>
@@ -141,6 +142,17 @@
                 <button type="button" data-value="ym">2024.10</button>
                 <button type="button" data-value="ymd">2024.10.12</button>
               </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">顯示右下角時鐘與日期</div>
+                <div class="setting-sub">若 iPad 頂端狀態列已顯示時間，可依喜好關閉避免重複</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-clock" />
+                <span class="switch-track"></span>
+              </label>
             </div>
           </div>
 

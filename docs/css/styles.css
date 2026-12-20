@@ -86,10 +86,15 @@ body {
   min-height: 0;
   width: 100%;
   overflow: hidden;
-  padding-top: calc(clamp(20px, 4.2vmin, 52px) + env(safe-area-inset-top));
+  padding-top: calc(clamp(24px, 4.4vmin, 52px) + max(env(safe-area-inset-top), 20px));
   padding-left: calc(clamp(22px, 4.6vmin, 58px) + env(safe-area-inset-left));
   padding-right: calc(clamp(22px, 4.6vmin, 58px) + env(safe-area-inset-right));
   padding-bottom: clamp(10px, 1.8vmin, 20px);
+}
+
+:fullscreen .artwork-viewport,
+:-webkit-full-screen .artwork-viewport {
+  padding-top: clamp(22px, 4.2vmin, 52px);
 }
 
 /* Optional Ambient Blur Layout removes matte padding around background blur */
@@ -103,7 +108,7 @@ html[data-layout="blur"] .artwork-viewport {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-top: calc(clamp(20px, 4.2vmin, 52px) + env(safe-area-inset-top));
+  padding-top: calc(clamp(24px, 4.4vmin, 52px) + max(env(safe-area-inset-top), 20px));
   padding-left: calc(clamp(22px, 4.6vmin, 58px) + env(safe-area-inset-left));
   padding-right: calc(clamp(22px, 4.6vmin, 58px) + env(safe-area-inset-right));
   padding-bottom: clamp(10px, 1.8vmin, 20px);
@@ -111,6 +116,11 @@ html[data-layout="blur"] .artwork-viewport {
   transition: opacity 1.5s cubic-bezier(0.25, 0.1, 0.25, 1);
   will-change: opacity;
   pointer-events: none;
+}
+
+:fullscreen .artwork-layer,
+:-webkit-full-screen .artwork-layer {
+  padding-top: clamp(22px, 4.2vmin, 52px);
 }
 
 html[data-layout="blur"] .artwork-layer {
@@ -214,6 +224,10 @@ html[data-layout="blur"] .artwork-img {
   gap: 12px;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.plaque-clock[hidden] {
+  display: none;
 }
 
 .plaque-time {
