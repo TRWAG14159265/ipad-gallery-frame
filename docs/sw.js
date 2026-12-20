@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gallery-frame-v1.3.0';
+const CACHE_NAME = 'gallery-frame-v1.4.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const APP_SHELL = [
   './js/db.js',
   './js/exif.js',
   './js/zip-reader.js',
+  './js/simp-chars.js',
   './js/importer.js',
   './js/app.js',
   './icons/apple-touch-icon.png',

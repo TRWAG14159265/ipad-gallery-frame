@@ -8,6 +8,7 @@
 import { savePhoto } from './db.js';
 import { parseExifFromBlob, parseExifDateString } from './exif.js';
 import { ZipReader } from './zip-reader.js';
+import { hasSimplifiedChinese } from './simp-chars.js';
 
 const MAX_DISPLAY_DIM = 2224; // Native long-edge resolution of iPad Air 3
 const MAX_THUMB_DIM = 360;
@@ -45,36 +46,96 @@ function guessMimeFromName(name) {
   return 'image/jpeg';
 }
 
-function cleanPlacePart(text) {
-  if (!text || typeof text !== 'string') return '';
-  return text
-    .replace(/\s*\(the\)\s*/gi, '')
-    .replace(/^臺灣/, '台灣')
-    .trim();
+function pickCleanVariant(raw, allowLocalShinjitai = false) {
+  if (!raw || typeof raw !== 'string') return '';
+  const parts = raw
+    .split(/\s*[;；]\s*|\s+\/\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  if (allowLocalShinjitai) return parts[0];
+  for (const p of parts) {
+    if (!hasSimplifiedChinese(p)) return p;
+  }
+  return '';
 }
 
-function formatChineseLocation(data) {
-  if (!data) return '';
-  let country = cleanPlacePart(data.countryName || '');
-  let city = cleanPlacePart(data.city || data.principalSubdivision || '');
-  let locality = cleanPlacePart(data.locality || '');
+function extractAddressParts(addr, allowLocalShinjitai = false) {
+  if (!addr) return { cc: '', part1: '', part2: '' };
+  const cc = (addr.country_code || '').toLowerCase();
 
-  // Clean common redundant suffixes
-  if (country === '台灣' || country === '中華民國') {
-    country = '台灣';
-    const area = city || locality;
-    if (area && area !== '台灣') {
-      return `台灣 · ${area}`;
+  if (cc === 'tw') {
+    let county = pickCleanVariant(
+      addr.county || addr.city || addr.state || '',
+      allowLocalShinjitai
+    ).replace(/^臺/, '台');
+
+    const subCandidates = [
+      addr.city_district,
+      addr.suburb,
+      addr.town,
+      addr.borough,
+      addr.district,
+      addr.county ? addr.city : null,
+      addr.village
+    ];
+    let sub = '';
+    for (const cand of subCandidates) {
+      const cleaned = pickCleanVariant(cand, allowLocalShinjitai);
+      if (cleaned && cleaned !== county) {
+        sub = cleaned.replace(/^臺/, '台');
+        break;
+      }
     }
-    return '台灣';
+
+    if (county && sub) {
+      const shortCounty = county.replace(/[縣市]$/, '') || county;
+      return { cc, part1: shortCounty, part2: sub };
+    }
+    return { cc, part1: county, part2: '' };
   }
 
-  // Prefer city; fall back to locality or principalSubdivision
-  const sub = city || locality || cleanPlacePart(data.principalSubdivision || '');
-  if (country && sub && !sub.includes(country) && !country.includes(sub)) {
-    return `${country} · ${sub}`;
+  const country = pickCleanVariant(addr.country || '', allowLocalShinjitai);
+  const placeCandidates = [
+    addr.city,
+    addr.town,
+    addr.municipality,
+    addr.county,
+    addr.state,
+    addr.village
+  ];
+  let place = '';
+  for (const cand of placeCandidates) {
+    const cleaned = pickCleanVariant(cand, allowLocalShinjitai);
+    if (cleaned && cleaned !== country) {
+      place = cleaned;
+      break;
+    }
   }
-  return sub || country || '';
+  return { cc, part1: country, part2: place };
+}
+
+async function queryNominatim(lat, lon, lang) {
+  const langParam = lang ? `&accept-language=${encodeURIComponent(lang)}` : '';
+  const url =
+    `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
+    `&lat=${encodeURIComponent(lat.toFixed(5))}` +
+    `&lon=${encodeURIComponent(lon.toFixed(5))}` +
+    `&zoom=14&addressdetails=1${langParam}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function delay(ms) {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 export async function reverseGeocodeZhTw(lat, lon) {
@@ -82,29 +143,37 @@ export async function reverseGeocodeZhTw(lat, lon) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return '';
 
   // ~1 km cache bucket so photos from the same spot only query once
-  const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const key = `v2:${lat.toFixed(2)},${lon.toFixed(2)}`;
   if (geocodeCache.has(key)) {
     return geocodeCache.get(key);
   }
 
   try {
-    const url =
-      `https://api.bigdatacloud.net/data/reverse-geocode-client` +
-      `?latitude=${encodeURIComponent(lat.toFixed(5))}` +
-      `&longitude=${encodeURIComponent(lon.toFixed(5))}` +
-      `&localityLanguage=zh-Hant`;
+    const twData = await queryNominatim(lat, lon, 'zh-TW');
+    let { cc, part1, part2 } = extractAddressParts(twData && twData.address, false);
+    await delay(1050);
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
+    const needFallback = (cc === 'tw' && !part1) || (cc !== 'tw' && (!part1 || !part2));
+    if (needFallback) {
+      const localLang = cc === 'cn' || cc === 'sg' ? 'en' : '';
+      const allowShinjitai = cc === 'jp';
+      const fbData = await queryNominatim(lat, lon, localLang);
+      const fb = extractAddressParts(fbData && fbData.address, allowShinjitai);
+      await delay(1050);
+      part1 = part1 || fb.part1;
+      part2 = part2 || fb.part2;
 
-    if (!res.ok) {
-      geocodeCache.set(key, '');
-      return '';
+      if ((!part1 || (cc !== 'tw' && !part2)) && localLang !== 'en') {
+        const enData = await queryNominatim(lat, lon, 'en');
+        const en = extractAddressParts(enData && enData.address, false);
+        await delay(1050);
+        part1 = part1 || en.part1;
+        part2 = part2 || en.part2;
+      }
     }
-    const json = await res.json();
-    const label = formatChineseLocation(json);
+
+    const label =
+      part1 && part2 && part1 !== part2 ? `${part1} · ${part2}` : part1 || part2 || '';
     geocodeCache.set(key, label);
     return label;
   } catch {

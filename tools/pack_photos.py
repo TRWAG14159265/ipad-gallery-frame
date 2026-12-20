@@ -270,8 +270,111 @@ def parse_google_takeout_json(raw_bytes: bytes) -> Tuple[str, Optional[Tuple[flo
 
 
 # ---------------------------------------------------------------------------
-# Reverse Geocoding (GPS -> Traditional Chinese place name) with disk cache
+# Reverse Geocoding (Strict zh-TW -> Local Language -> English) with disk cache
+# Never outputs Simplified Chinese!
 # ---------------------------------------------------------------------------
+
+def has_simplified_chinese(text: str) -> bool:
+    """Returns True if text contains any Simplified-only CJK character (GB2312 minus Big5/CP950)."""
+    if not text:
+        return False
+    for ch in text:
+        cp = ord(ch)
+        if 0x4E00 <= cp <= 0x9FFF:
+            try:
+                ch.encode("cp950")
+            except UnicodeEncodeError:
+                try:
+                    ch.encode("gb2312")
+                    return True
+                except UnicodeEncodeError:
+                    pass
+    return False
+
+
+def pick_clean_variant(raw: Any, allow_local_shinjitai: bool = False) -> str:
+    """
+    Nominatim sometimes returns multiple variants like '美国;美國' or '冰岛 / 冰島'.
+    Splits variants and picks the first pure Traditional Chinese / non-Simplified entry.
+    """
+    if not isinstance(raw, str):
+        return ""
+    parts = [p.strip() for p in re.split(r"\s*[;；]\s*|\s+/\s+", raw) if p.strip()]
+    if not parts:
+        return ""
+    if allow_local_shinjitai:
+        return parts[0]
+    for p in parts:
+        if not has_simplified_chinese(p):
+            return p
+    return ""
+
+
+def _nominatim_reverse(lat: float, lon: float, lang: Optional[str]) -> Optional[Dict[str, Any]]:
+    url = (
+        "https://nominatim.openstreetmap.org/reverse"
+        f"?format=jsonv2&lat={lat:.5f}&lon={lon:.5f}&zoom=14&addressdetails=1"
+    )
+    headers = {"User-Agent": "GalleryFramePacker/1.4 (personal-ipad-photo-frame)"}
+    if lang:
+        headers["Accept-Language"] = lang
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+
+def _extract_address_parts(
+    addr: Dict[str, Any], allow_local_shinjitai: bool = False
+) -> Tuple[str, str, str]:
+    """Returns (country_code, primary_or_country, secondary_or_city)."""
+    cc = (addr.get("country_code") or "").lower()
+
+    if cc == "tw":
+        # Taiwan domestic: 縣市 · 鄉鎮區 (e.g., 花蓮 · 壽豐鄉, 台北 · 信義商圈)
+        county_raw = addr.get("county") or addr.get("city") or addr.get("state") or ""
+        county = pick_clean_variant(county_raw, allow_local_shinjitai)
+        county = re.sub(r"^臺", "台", county)
+
+        sub_candidates = [
+            addr.get("city_district"),
+            addr.get("suburb"),
+            addr.get("town"),
+            addr.get("borough"),
+            addr.get("district"),
+            addr.get("city") if addr.get("county") else None,
+            addr.get("village"),
+        ]
+        sub = ""
+        for cand in sub_candidates:
+            cleaned = pick_clean_variant(cand, allow_local_shinjitai)
+            if cleaned and cleaned != county:
+                sub = re.sub(r"^臺", "台", cleaned)
+                break
+
+        if county and sub:
+            short_county = re.sub(r"[縣市]$", "", county)
+            return cc, short_county or county, sub
+        return cc, county, ""
+
+    # International: 國家 · 城市
+    country = pick_clean_variant(addr.get("country") or "", allow_local_shinjitai)
+    place_candidates = [
+        addr.get("city"),
+        addr.get("town"),
+        addr.get("municipality"),
+        addr.get("county"),
+        addr.get("state"),
+        addr.get("village"),
+    ]
+    place = ""
+    for cand in place_candidates:
+        cleaned = pick_clean_variant(cand, allow_local_shinjitai)
+        if cleaned and cleaned != country:
+            place = cleaned
+            break
+
+    return cc, country, place
+
 
 def load_geocode_cache() -> Dict[str, str]:
     if CACHE_FILE.exists():
@@ -289,44 +392,48 @@ def save_geocode_cache(cache: Dict[str, str]) -> None:
         pass
 
 
-def format_zh_location(data: Dict[str, Any]) -> str:
-    def clean(s: Any) -> str:
-        if not isinstance(s, str):
-            return ""
-        s = re.sub(r"\s*\(the\)\s*", "", s, flags=re.I)
-        s = re.sub(r"^臺灣", "台灣", s)
-        return s.strip()
-
-    country = clean(data.get("countryName"))
-    city = clean(data.get("city") or data.get("principalSubdivision"))
-    locality = clean(data.get("locality"))
-
-    if country in ("台灣", "中華民國"):
-        area = city or locality
-        return f"台灣 · {area}" if area and area != "台灣" else "台灣"
-
-    sub = city or locality or clean(data.get("principalSubdivision"))
-    if country and sub and country not in sub and sub not in country:
-        return f"{country} · {sub}"
-    return sub or country
-
-
 def reverse_geocode_zh_tw(lat: float, lon: float, cache: Dict[str, str]) -> str:
-    key = f"{lat:.2f},{lon:.2f}"
+    # Versioned cache key so old BigDataCloud/Simplified entries are cleanly superseded
+    key = f"v2:{lat:.2f},{lon:.2f}"
     if key in cache:
         return cache[key]
 
-    url = (
-        "https://api.bigdatacloud.net/data/reverse-geocode-client"
-        f"?latitude={lat:.5f}&longitude={lon:.5f}&localityLanguage=zh-Hant"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": "GalleryFramePacker/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        label = format_zh_location(payload)
+        # 1. Query strict Traditional Chinese (zh-TW)
+        tw_data = _nominatim_reverse(lat, lon, "zh-TW") or {}
+        tw_addr = tw_data.get("address") or {}
+        cc, part1, part2 = _extract_address_parts(tw_addr, allow_local_shinjitai=False)
+        time.sleep(1.05)  # Respect Nominatim 1 req/sec policy
+
+        # 2. If either part is missing (no pure zh-TW or rejected Simplified Chinese),
+        #    fetch Local Official Language (for JP/EU/US/etc.) or English (if CN/SG Simplified local)
+        need_fallback = (cc == "tw" and not part1) or (cc != "tw" and (not part1 or not part2))
+        if need_fallback:
+            local_lang = "en" if cc in ("cn", "sg") else None
+            allow_shinjitai = cc == "jp"
+            fb_data = _nominatim_reverse(lat, lon, local_lang) or {}
+            fb_addr = fb_data.get("address") or {}
+            _, fb1, fb2 = _extract_address_parts(fb_addr, allow_local_shinjitai=allow_shinjitai)
+            time.sleep(1.05)
+
+            part1 = part1 or fb1
+            part2 = part2 or fb2
+
+            # Safety net: if local language still yielded nothing (e.g. unexpected Simplified), fallback to English
+            if (not part1 or (cc != "tw" and not part2)) and local_lang != "en":
+                en_data = _nominatim_reverse(lat, lon, "en") or {}
+                en_addr = en_data.get("address") or {}
+                _, en1, en2 = _extract_address_parts(en_addr, allow_local_shinjitai=False)
+                time.sleep(1.05)
+                part1 = part1 or en1
+                part2 = part2 or en2
+
+        if part1 and part2 and part1 != part2:
+            label = f"{part1} · {part2}"
+        else:
+            label = part1 or part2 or ""
+
         cache[key] = label
-        time.sleep(0.15)  # Gentle pacing
         return label
     except Exception as exc:
         print(f"       [地名查詢失敗] ({lat:.4f}, {lon:.4f}) -> {exc}")

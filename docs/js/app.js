@@ -23,7 +23,7 @@ import {
   loadDemoGallery
 } from './importer.js';
 
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v1.4.0';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
