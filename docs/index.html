@@ -53,7 +53,7 @@
             </button>
           </div>
           <div class="welcome-version">
-            <span id="welcome-version-label">版本 v1.5.1</span>
+            <span id="welcome-version-label">版本 v1.5.2</span>
             <button type="button" class="link-btn" id="welcome-update-btn">檢查並更新程式</button>
           </div>
         </div>
@@ -99,7 +99,7 @@
   <div class="modal-backdrop" id="settings-modal" hidden>
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-header">
-        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.5.1</span></h2>
+        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.5.2</span></h2>
         <button type="button" class="icon-close-btn" id="close-settings" aria-label="關閉">×</button>
       </div>
 
@@ -129,11 +129,12 @@
             <div class="setting-row">
               <div>
                 <div class="setting-label">照片排版模式</div>
-                <div class="setting-sub">預設為美術館留白裱框，不裁切不重疊文字</div>
+                <div class="setting-sub">裱框與模糊底皆完整不裁切並自動放大；滿版填滿會鋪滿全螢幕零留白</div>
               </div>
               <div class="segmented" id="seg-layout">
                 <button type="button" data-value="matte">美術館裱框</button>
                 <button type="button" data-value="blur">柔和模糊底</button>
+                <button type="button" data-value="cover">滿版填滿</button>
               </div>
             </div>
 
@@ -312,7 +313,7 @@
 
             <div class="setting-row">
               <div>
-                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.5.1</strong></div>
+                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.5.2</strong></div>
                 <div class="setting-sub" id="update-status-text">只會重抓最新介面程式，絕不會刪除已匯入的照片與設定</div>
               </div>
               <button type="button" class="btn btn-sm" id="btn-check-update">檢查並更新程式</button>

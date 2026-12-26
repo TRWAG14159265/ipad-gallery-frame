@@ -141,44 +141,54 @@ export function analyzeOverlayContrast(imgEl, opts) {
     const vpRatio = viewportW / Math.max(1, viewportH);
     const imgRatio = natW / natH;
 
-    if (layout === 'blur') {
-      // Simulate dimmed background cover fill
-      let bw, bh, bx, by;
+    if (layout === 'cover') {
+      // Full-bleed cover crop filling 100% of the viewport
+      let cw, ch, cx, cy;
       if (imgRatio > vpRatio) {
-        bh = SAMPLE_H;
-        bw = bh * imgRatio;
-        bx = (SAMPLE_W - bw) / 2;
-        by = 0;
+        ch = SAMPLE_H;
+        cw = ch * imgRatio;
+        cx = (SAMPLE_W - cw) / 2;
+        cy = 0;
       } else {
-        bw = SAMPLE_W;
-        bh = bw / imgRatio;
-        bx = 0;
-        by = (SAMPLE_H - bh) / 2;
+        cw = SAMPLE_W;
+        ch = cw / imgRatio;
+        cx = 0;
+        cy = (SAMPLE_H - ch) / 2;
       }
-      ctx.globalAlpha = 0.58;
-      ctx.drawImage(imgEl, bx, by, bw, bh);
-      ctx.globalAlpha = 1;
-    }
-
-    // Draw the contained main photo at its proportional screen rect
-    // In overlay mode (or blur mode), artwork padding is 0 so the photo maximizes edge-to-edge
-    const padX = 0;
-    const padY = 0;
-    const availW = SAMPLE_W - padX * 2;
-    const availH = SAMPLE_H - padY * 2;
-    const availRatio = availW / Math.max(1, availH);
-
-    let dw, dh;
-    if (imgRatio > availRatio) {
-      dw = availW;
-      dh = dw / imgRatio;
+      ctx.drawImage(imgEl, cx, cy, cw, ch);
     } else {
-      dh = availH;
-      dw = dh * imgRatio;
+      if (layout === 'blur') {
+        // Simulate dimmed background cover fill
+        let bw, bh, bx, by;
+        if (imgRatio > vpRatio) {
+          bh = SAMPLE_H;
+          bw = bh * imgRatio;
+          bx = (SAMPLE_W - bw) / 2;
+          by = 0;
+        } else {
+          bw = SAMPLE_W;
+          bh = bw / imgRatio;
+          bx = 0;
+          by = (SAMPLE_H - bh) / 2;
+        }
+        ctx.globalAlpha = 0.58;
+        ctx.drawImage(imgEl, bx, by, bw, bh);
+        ctx.globalAlpha = 1;
+      }
+
+      // Draw the contained main photo at its proportional screen rect (0 padding in overlay mode)
+      let dw, dh;
+      if (imgRatio > vpRatio) {
+        dw = SAMPLE_W;
+        dh = dw / imgRatio;
+      } else {
+        dh = SAMPLE_H;
+        dw = dh * imgRatio;
+      }
+      const dx = (SAMPLE_W - dw) / 2;
+      const dy = (SAMPLE_H - dh) / 2;
+      ctx.drawImage(imgEl, dx, dy, dw, dh);
     }
-    const dx = (SAMPLE_W - dw) / 2;
-    const dy = (SAMPLE_H - dh) / 2;
-    ctx.drawImage(imgEl, dx, dy, dw, dh);
   }
   ctx.restore();
 

@@ -25,7 +25,7 @@ import {
 
 import { analyzeOverlayContrast } from './contrast.js';
 
-const APP_VERSION = 'v1.5.1';
+const APP_VERSION = 'v1.5.2';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
