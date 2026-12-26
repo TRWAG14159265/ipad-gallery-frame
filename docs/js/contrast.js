@@ -69,42 +69,55 @@ function sampleRegionStats(imageData, x0, y0, x1, y1) {
   return { meanL, stdL, warmth };
 }
 
-function buildCornerStyle(stats) {
+function buildCornerStyle(stats, forcedTone = 'auto') {
   const { meanL, stdL, warmth } = stats;
-  const isLightBg = meanL > 0.56;
+  // Raised threshold (0.72) so ~80% of normal travel photos stay crisp white text;
+  // only genuinely bright white skies / snow / ivory matte switch to dark ink.
+  const isLightBg =
+    forcedTone === 'black' ? true : forcedTone === 'white' ? false : meanL > 0.72;
 
-  // Busyness factor: high variance OR mid-tone luminance (0.38..0.68) needs stronger protective scrim
-  const midToneProximity = Math.max(0, 1 - Math.abs(meanL - 0.54) / 0.22);
+  // Busyness factor: high variance OR mid-tone luminance needs stronger protective scrim
+  const midToneProximity = Math.max(0, 1 - Math.abs(meanL - 0.56) / 0.24);
   const busyness = Math.min(1, Math.max(0, (stdL - 0.09) / 0.16));
   const protection = Math.min(1, Math.max(busyness, midToneProximity * 0.85));
 
   if (isLightBg) {
-    // Deep ink on bright sky / snow / light background
-    const primary = warmth > 0.06 ? '#181410' : warmth < -0.06 ? '#10141c' : '#151517';
-    const secondary = warmth > 0.06 ? 'rgba(24, 20, 16, 0.78)' : 'rgba(20, 21, 24, 0.78)';
-    const glowAlpha = (0.42 + protection * 0.34).toFixed(2);
-    const scrimAlpha = (0.14 + protection * 0.42).toFixed(2);
+    // Deep charcoal ink on bright white / snow / ivory matte background
+    const primary = warmth > 0.06 ? '#181410' : warmth < -0.06 ? '#10141c' : '#151518';
+    const secondary = warmth > 0.06 ? 'rgba(24, 20, 16, 0.82)' : 'rgba(20, 21, 24, 0.82)';
+    const glowAlpha = (0.48 + protection * 0.34).toFixed(2);
+    const scrimAlpha = (0.14 + protection * 0.38).toFixed(2);
     return {
       tone: 'dark-ink',
       primary,
       secondary,
-      shadow: `0 1px 16px rgba(255, 255, 255, ${glowAlpha}), 0 0 3px rgba(255, 255, 255, 0.45)`,
-      scrim: `rgba(255, 253, 248, ${scrimAlpha})`
+      stroke: 'rgba(255, 255, 255, 0.9)',
+      shadow: `0 2px 16px rgba(255, 255, 255, ${glowAlpha}), 0 0 3px rgba(255, 255, 255, 0.55)`,
+      scrim: `rgba(255, 253, 248, ${scrimAlpha})`,
+      glassBg: 'rgba(250, 248, 244, 0.56)',
+      glassBorder: 'rgba(24, 22, 18, 0.16)'
     };
   }
 
-  // Luminous light ink on dark / night / moody background
-  const primary = warmth > 0.06 ? '#fbf8f1' : warmth < -0.06 ? '#f4f7fc' : '#f7f5f0';
-  const secondary = warmth > 0.06 ? 'rgba(251, 248, 241, 0.84)' : 'rgba(245, 246, 250, 0.84)';
+  // Luminous light ink on dark / colorful / standard scenic photos
+  const primary = warmth > 0.06 ? '#fbf8f1' : warmth < -0.06 ? '#f4f7fc' : '#f8f7f3';
+  const secondary = warmth > 0.06 ? 'rgba(251, 248, 241, 0.88)' : 'rgba(246, 247, 251, 0.88)';
   const shadowAlpha = (0.58 + protection * 0.3).toFixed(2);
-  const scrimAlpha = (0.12 + protection * 0.44).toFixed(2);
+  const scrimAlpha = (0.14 + protection * 0.42).toFixed(2);
   return {
     tone: 'light-ink',
     primary,
     secondary,
-    shadow: `0 3px 22px rgba(0, 0, 0, ${shadowAlpha}), 0 1px 4px rgba(0, 0, 0, 0.58)`,
-    scrim: `rgba(8, 8, 12, ${scrimAlpha})`
+    stroke: 'rgba(10, 10, 14, 0.84)',
+    shadow: `0 3px 20px rgba(0, 0, 0, ${shadowAlpha}), 0 1px 4px rgba(0, 0, 0, 0.6)`,
+    scrim: `rgba(8, 8, 12, ${scrimAlpha})`,
+    glassBg: 'rgba(14, 14, 18, 0.42)',
+    glassBorder: 'rgba(255, 255, 255, 0.2)'
   };
+}
+
+export function getFixedOverlayStyle(forcedTone = 'white') {
+  return buildCornerStyle({ meanL: forcedTone === 'black' ? 0.9 : 0.2, stdL: 0.14, warmth: 0 }, forcedTone);
 }
 
 /**
@@ -124,6 +137,7 @@ export function analyzeOverlayContrast(imgEl, opts) {
   const {
     plaquePosition = 'overlay-br',
     layout = 'matte',
+    colorMode = 'auto',
     matteColor = '#0c0c0e',
     viewportW = window.innerWidth || 1024,
     viewportH = window.innerHeight || 768
@@ -204,7 +218,7 @@ export function analyzeOverlayContrast(imgEl, opts) {
   const metaStats = sampleRegionStats(imageData, 0.03, 0.78, 0.52, 0.96);
 
   return {
-    clock: buildCornerStyle(clockStats),
-    meta: buildCornerStyle(metaStats)
+    clock: buildCornerStyle(clockStats, colorMode),
+    meta: buildCornerStyle(metaStats, colorMode)
   };
 }

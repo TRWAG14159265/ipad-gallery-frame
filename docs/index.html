@@ -53,7 +53,7 @@
             </button>
           </div>
           <div class="welcome-version">
-            <span id="welcome-version-label">版本 v1.5.2</span>
+            <span id="welcome-version-label">版本 v1.6.0</span>
             <button type="button" class="link-btn" id="welcome-update-btn">檢查並更新程式</button>
           </div>
         </div>
@@ -99,7 +99,7 @@
   <div class="modal-backdrop" id="settings-modal" hidden>
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-header">
-        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.5.2</span></h2>
+        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.6.0</span></h2>
         <button type="button" class="icon-close-btn" id="close-settings" aria-label="關閉">×</button>
       </div>
 
@@ -163,13 +163,26 @@
 
             <div class="setting-row">
               <div>
-                <div class="setting-label">重疊模式智慧偵測圖片色彩</div>
-                <div class="setting-sub">依照片角落明暗與複雜度自動切換深／淺字色與柔霧托底，避免糊在一起</div>
+                <div class="setting-label">文字邊框樣式</div>
+                <div class="setting-sub">同步套用於時間、今日日期、拍攝日期與地點，讓字體在任何照片上都銳利清晰</div>
               </div>
-              <label class="switch">
-                <input type="checkbox" id="toggle-adaptive-contrast" />
-                <span class="switch-track"></span>
-              </label>
+              <div class="segmented" id="seg-text-style">
+                <button type="button" data-value="outline">文字描邊</button>
+                <button type="button" data-value="glass">毛玻璃底框</button>
+                <button type="button" data-value="none">純淨無框</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">重疊文字顏色</div>
+                <div class="setting-sub">自動反差優先呈現優雅白字，僅在極亮白底／雪地切黑字；也可直接鎖定白字或黑字</div>
+              </div>
+              <div class="segmented" id="seg-overlay-color">
+                <button type="button" data-value="auto">自動反差</button>
+                <button type="button" data-value="white">固定白字</button>
+                <button type="button" data-value="black">固定黑字</button>
+              </div>
             </div>
 
             <div class="setting-row">
@@ -313,7 +326,7 @@
 
             <div class="setting-row">
               <div>
-                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.5.2</strong></div>
+                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.6.0</strong></div>
                 <div class="setting-sub" id="update-status-text">只會重抓最新介面程式，絕不會刪除已匯入的照片與設定</div>
               </div>
               <button type="button" class="btn btn-sm" id="btn-check-update">檢查並更新程式</button>

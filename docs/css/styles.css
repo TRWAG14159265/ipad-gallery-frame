@@ -32,15 +32,21 @@
   --meta-size: 16px;
 
   /* Adaptive Overlay Contrast Variables (updated dynamically per photo) */
-  --ov-clock-primary: #f7f5f0;
-  --ov-clock-secondary: rgba(247, 245, 240, 0.84);
-  --ov-clock-shadow: 0 3px 22px rgba(0, 0, 0, 0.7), 0 1px 4px rgba(0, 0, 0, 0.55);
+  --ov-clock-primary: #f8f7f3;
+  --ov-clock-secondary: rgba(248, 247, 243, 0.88);
+  --ov-clock-stroke: rgba(10, 10, 14, 0.84);
+  --ov-clock-shadow: 0 3px 20px rgba(0, 0, 0, 0.68), 0 1px 4px rgba(0, 0, 0, 0.58);
   --ov-clock-scrim: rgba(8, 8, 12, 0.24);
+  --ov-clock-glass-bg: rgba(14, 14, 18, 0.42);
+  --ov-clock-glass-border: rgba(255, 255, 255, 0.2);
 
-  --ov-meta-primary: #f7f5f0;
-  --ov-meta-secondary: rgba(247, 245, 240, 0.84);
-  --ov-meta-shadow: 0 2px 16px rgba(0, 0, 0, 0.72), 0 1px 3px rgba(0, 0, 0, 0.55);
+  --ov-meta-primary: #f8f7f3;
+  --ov-meta-secondary: rgba(248, 247, 243, 0.88);
+  --ov-meta-stroke: rgba(10, 10, 14, 0.84);
+  --ov-meta-shadow: 0 2px 16px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0, 0, 0, 0.58);
   --ov-meta-scrim: rgba(8, 8, 12, 0.24);
+  --ov-meta-glass-bg: rgba(14, 14, 18, 0.42);
+  --ov-meta-glass-border: rgba(255, 255, 255, 0.2);
 }
 
 html[data-theme="light"] {
@@ -394,6 +400,89 @@ html[data-plaque-position^="overlay"] .plaque-time {
 html[data-plaque-position^="overlay"] .plaque-date {
   color: var(--ov-clock-secondary);
   text-shadow: var(--ov-clock-shadow);
+}
+
+/* ---------- Text Frame / Border Style 1: Clean Outer Stroke (paint-order: stroke fill) ---------- */
+html[data-text-style="outline"] .plaque-time {
+  paint-order: stroke fill;
+  -webkit-text-stroke: max(2.2px, calc(var(--clock-size) * 0.055)) var(--ov-clock-stroke);
+  stroke-linejoin: round;
+}
+
+html[data-text-style="outline"] .plaque-date {
+  paint-order: stroke fill;
+  -webkit-text-stroke: max(1.8px, calc(var(--clock-date-size) * 0.11)) var(--ov-clock-stroke);
+  stroke-linejoin: round;
+}
+
+html[data-text-style="outline"] .plaque-meta-date,
+html[data-text-style="outline"] .plaque-meta-sep,
+html[data-text-style="outline"] .plaque-meta-location {
+  paint-order: stroke fill;
+  -webkit-text-stroke: max(1.8px, calc(var(--meta-size) * 0.11)) var(--ov-meta-stroke);
+  stroke-linejoin: round;
+}
+
+/* Lighter scrim in outline mode since outer stroke already provides crisp separation */
+html[data-plaque-position^="overlay"][data-text-style="outline"] .plaque-meta,
+html[data-plaque-position^="overlay"][data-text-style="outline"] .plaque-clock {
+  background: transparent;
+}
+
+/* In 'below' mode, harmonize outline stroke with active matte background */
+html[data-plaque-position="below"][data-theme="dark"][data-text-style="outline"] .plaque-time,
+html[data-plaque-position="below"][data-theme="dark"][data-text-style="outline"] .plaque-date,
+html[data-plaque-position="below"][data-theme="dark"][data-text-style="outline"] .plaque-meta-date,
+html[data-plaque-position="below"][data-theme="dark"][data-text-style="outline"] .plaque-meta-location {
+  -webkit-text-stroke-color: rgba(0, 0, 0, 0.72);
+}
+
+html[data-plaque-position="below"][data-theme="light"][data-text-style="outline"] .plaque-time,
+html[data-plaque-position="below"][data-theme="light"][data-text-style="outline"] .plaque-date,
+html[data-plaque-position="below"][data-theme="light"][data-text-style="outline"] .plaque-meta-date,
+html[data-plaque-position="below"][data-theme="light"][data-text-style="outline"] .plaque-meta-location {
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.85);
+}
+
+/* ---------- Text Frame / Border Style 2: Frosted Glass Card Box ---------- */
+html[data-text-style="glass"] .plaque-clock,
+html[data-text-style="glass"] .plaque-preview-clock {
+  padding: 12px 20px;
+  border-radius: 16px;
+  background: var(--ov-clock-glass-bg);
+  border: 1px solid var(--ov-clock-glass-border);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+}
+
+html[data-text-style="glass"] .plaque-meta,
+html[data-text-style="glass"] .plaque-preview-meta {
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: var(--ov-meta-glass-bg);
+  border: 1px solid var(--ov-meta-glass-border);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+html[data-plaque-position="below"][data-theme="light"][data-text-style="glass"] .plaque-clock,
+html[data-plaque-position="below"][data-theme="light"][data-text-style="glass"] .plaque-meta,
+html[data-theme="light"][data-text-style="glass"] .plaque-preview-clock,
+html[data-theme="light"][data-text-style="glass"] .plaque-preview-meta {
+  background: rgba(255, 253, 248, 0.65);
+  border-color: rgba(34, 28, 20, 0.14);
+  box-shadow: 0 6px 20px rgba(34, 28, 20, 0.08);
+}
+
+html[data-text-style="glass"] .plaque-meta.is-empty {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Keep 1:1 preview box neatly scaled if giant clock/meta exceeds container width */

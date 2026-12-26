@@ -23,16 +23,17 @@ import {
   loadDemoGallery
 } from './importer.js';
 
-import { analyzeOverlayContrast } from './contrast.js';
+import { analyzeOverlayContrast, getFixedOverlayStyle } from './contrast.js';
 
-const APP_VERSION = 'v1.5.2';
+const APP_VERSION = 'v1.6.0';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
   theme: 'dark',           // 'dark' | 'light' | 'auto'
-  layout: 'matte',         // 'matte' | 'blur'
+  layout: 'matte',         // 'matte' | 'blur' | 'cover'
   plaquePosition: 'below', // 'below' | 'overlay-br' | 'overlay-tr'
-  adaptiveContrast: true,  // pixel-level luminance contrast detection in overlay mode
+  textStyle: 'outline',    // 'outline' | 'glass' | 'none'
+  overlayColorMode: 'auto',// 'auto' | 'white' | 'black'
   datePrecision: 'ym',     // 'ym' | 'ymd'
   showClock: true,
   clockSize: 34,           // 18 - 160 px
@@ -123,7 +124,8 @@ const dom = {
   segTheme: document.getElementById('seg-theme'),
   segLayout: document.getElementById('seg-layout'),
   segPlaquePosition: document.getElementById('seg-plaque-position'),
-  toggleAdaptiveContrast: document.getElementById('toggle-adaptive-contrast'),
+  segTextStyle: document.getElementById('seg-text-style'),
+  segOverlayColor: document.getElementById('seg-overlay-color'),
   segDatePrecision: document.getElementById('seg-date-precision'),
   toggleClock: document.getElementById('toggle-clock'),
   plaquePreviewClock: document.getElementById('plaque-preview-clock'),
@@ -204,6 +206,10 @@ function applyAppearance() {
     ? state.settings.plaquePosition
     : 'below';
   dom.html.dataset.plaquePosition = pos;
+  const textStyle = ['outline', 'glass', 'none'].includes(state.settings.textStyle)
+    ? state.settings.textStyle
+    : 'outline';
+  dom.html.dataset.textStyle = textStyle;
 
   // Apply custom clock & plaque typography sizes (supports giant clocks up to 160px)
   const clockPx = Math.max(18, Math.min(160, Number(state.settings.clockSize) || 34));
@@ -236,27 +242,34 @@ function applyAppearance() {
 function applyOverlayCornerVars(prefix, style) {
   dom.html.style.setProperty(`--ov-${prefix}-primary`, style.primary);
   dom.html.style.setProperty(`--ov-${prefix}-secondary`, style.secondary);
+  dom.html.style.setProperty(`--ov-${prefix}-stroke`, style.stroke);
   dom.html.style.setProperty(`--ov-${prefix}-shadow`, style.shadow);
   dom.html.style.setProperty(`--ov-${prefix}-scrim`, style.scrim);
+  dom.html.style.setProperty(`--ov-${prefix}-glass-bg`, style.glassBg);
+  dom.html.style.setProperty(`--ov-${prefix}-glass-border`, style.glassBorder);
 }
 
-function applyDefaultOverlayContrast() {
-  const fallback = {
-    primary: '#f7f5f0',
-    secondary: 'rgba(247, 245, 240, 0.86)',
-    shadow: '0 3px 22px rgba(0, 0, 0, 0.72), 0 1px 4px rgba(0, 0, 0, 0.58)',
-    scrim: 'rgba(8, 8, 12, 0.32)'
-  };
-  applyOverlayCornerVars('clock', fallback);
-  applyOverlayCornerVars('meta', fallback);
+function applyFixedOverlayContrast(tone = 'white') {
+  const style = getFixedOverlayStyle(tone);
+  applyOverlayCornerVars('clock', style);
+  applyOverlayCornerVars('meta', style);
 }
 
 function updateOverlayContrastFromImg(imgEl) {
   const pos = state.settings.plaquePosition || 'below';
   if (pos === 'below') return;
 
-  if (state.settings.adaptiveContrast === false || !imgEl || !imgEl.naturalWidth) {
-    applyDefaultOverlayContrast();
+  const colorMode = ['auto', 'white', 'black'].includes(state.settings.overlayColorMode)
+    ? state.settings.overlayColorMode
+    : 'auto';
+
+  if (colorMode === 'white' || colorMode === 'black') {
+    applyFixedOverlayContrast(colorMode);
+    return;
+  }
+
+  if (!imgEl || !imgEl.naturalWidth) {
+    applyFixedOverlayContrast('white');
     return;
   }
 
@@ -267,6 +280,7 @@ function updateOverlayContrastFromImg(imgEl) {
     const res = analyzeOverlayContrast(imgEl, {
       plaquePosition: pos,
       layout: state.settings.layout,
+      colorMode,
       matteColor,
       viewportW: rect.width || window.innerWidth,
       viewportH: rect.height || window.innerHeight
@@ -274,7 +288,7 @@ function updateOverlayContrastFromImg(imgEl) {
     applyOverlayCornerVars('clock', res.clock);
     applyOverlayCornerVars('meta', res.meta);
   } catch {
-    applyDefaultOverlayContrast();
+    applyFixedOverlayContrast('white');
   }
 }
 
@@ -794,10 +808,10 @@ function syncSettingsUi() {
   markSegmented(dom.segTheme, state.settings.theme);
   markSegmented(dom.segLayout, state.settings.layout);
   markSegmented(dom.segPlaquePosition, state.settings.plaquePosition || 'below');
+  markSegmented(dom.segTextStyle, state.settings.textStyle || 'outline');
+  markSegmented(dom.segOverlayColor, state.settings.overlayColorMode || 'auto');
   markSegmented(dom.segDatePrecision, state.settings.datePrecision);
   markSegmented(dom.segClockWeight, state.settings.clockWeight);
-
-  dom.toggleAdaptiveContrast.checked = state.settings.adaptiveContrast !== false;
 
   const clockPx = Math.max(18, Math.min(160, Number(state.settings.clockSize) || 34));
   const metaPx = Math.max(12, Math.min(64, Number(state.settings.metaSize) || 16));
@@ -1103,9 +1117,21 @@ function bindEvents() {
     applyAppearance();
   });
 
-  dom.toggleAdaptiveContrast.addEventListener('change', () => {
-    state.settings.adaptiveContrast = dom.toggleAdaptiveContrast.checked;
+  dom.segTextStyle.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.textStyle = btn.dataset.value;
     saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  });
+
+  dom.segOverlayColor.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.overlayColorMode = btn.dataset.value;
+    saveSettings();
+    syncSettingsUi();
     applyAppearance();
   });
 
