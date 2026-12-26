@@ -53,7 +53,7 @@
             </button>
           </div>
           <div class="welcome-version">
-            <span id="welcome-version-label">版本 v1.4.1</span>
+            <span id="welcome-version-label">版本 v1.5.0</span>
             <button type="button" class="link-btn" id="welcome-update-btn">檢查並更新程式</button>
           </div>
         </div>
@@ -99,7 +99,7 @@
   <div class="modal-backdrop" id="settings-modal" hidden>
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="modal-header">
-        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.4.1</span></h2>
+        <h2 class="modal-title" id="settings-modal-title">相框設定與相片庫 <span class="version-pill" id="header-version-pill">v1.5.0</span></h2>
         <button type="button" class="icon-close-btn" id="close-settings" aria-label="關閉">×</button>
       </div>
 
@@ -150,7 +150,30 @@
 
             <div class="setting-row">
               <div>
-                <div class="setting-label">顯示右下角時鐘與日期</div>
+                <div class="setting-label">時間與銘牌顯示位置</div>
+                <div class="setting-sub">選「重疊」時照片會最大化展開，並自動偵測該角落顏色調整字色</div>
+              </div>
+              <div class="segmented" id="seg-plaque-position">
+                <button type="button" data-value="below">底部獨立</button>
+                <button type="button" data-value="overlay-br">重疊右下</button>
+                <button type="button" data-value="overlay-tr">重疊右上</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">重疊模式智慧偵測圖片色彩</div>
+                <div class="setting-sub">依照片角落明暗與複雜度自動切換深／淺字色與柔霧托底，避免糊在一起</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggle-adaptive-contrast" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">顯示時鐘與今日日期</div>
                 <div class="setting-sub">若 iPad 頂端狀態列已顯示時間，可依喜好關閉避免重複</div>
               </div>
               <label class="switch">
@@ -161,7 +184,7 @@
           </div>
 
           <div class="setting-section">
-            <h3 class="setting-section-title">時鐘與銘牌字體大小（1:1 即時預覽）</h3>
+            <h3 class="setting-section-title">時鐘與銘牌字體大小（即時預覽）</h3>
 
             <!-- 1:1 Live Plaque Typography Preview -->
             <div class="plaque-preview-box" id="plaque-preview-box" aria-label="字體大小即時預覽">
@@ -180,16 +203,17 @@
               <div class="slider-header">
                 <div>
                   <div class="setting-label">現在時間與今日日期大小</div>
-                  <div class="setting-sub">超過 38px 自動切換為「時間在上、日期在右下」雙行排版</div>
+                  <div class="setting-sub">支援 18px ～ 160px 超大遠距字體，超過 38px 自動切換為雙行排版</div>
                 </div>
                 <span class="size-readout" id="readout-clock-size">34px</span>
               </div>
-              <input type="range" class="range-slider" id="slider-clock-size" min="18" max="80" step="1" value="34" />
+              <input type="range" class="range-slider" id="slider-clock-size" min="18" max="160" step="1" value="34" />
               <div class="preset-chips" id="presets-clock-size">
-                <button type="button" data-size="22">小</button>
-                <button type="button" data-size="34">中</button>
-                <button type="button" data-size="54">大</button>
-                <button type="button" data-size="76">特大</button>
+                <button type="button" data-size="24">小</button>
+                <button type="button" data-size="44">中</button>
+                <button type="button" data-size="76">大</button>
+                <button type="button" data-size="112">特大</button>
+                <button type="button" data-size="148">巨幕</button>
               </div>
             </div>
 
@@ -287,7 +311,7 @@
 
             <div class="setting-row">
               <div>
-                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.4.1</strong></div>
+                <div class="setting-label">目前版本：<strong id="settings-version-label">v1.5.0</strong></div>
                 <div class="setting-sub" id="update-status-text">只會重抓最新介面程式，絕不會刪除已匯入的照片與設定</div>
               </div>
               <button type="button" class="btn btn-sm" id="btn-check-update">檢查並更新程式</button>

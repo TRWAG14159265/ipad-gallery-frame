@@ -23,15 +23,19 @@ import {
   loadDemoGallery
 } from './importer.js';
 
-const APP_VERSION = 'v1.4.1';
+import { analyzeOverlayContrast } from './contrast.js';
+
+const APP_VERSION = 'v1.5.0';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
   theme: 'dark',           // 'dark' | 'light' | 'auto'
   layout: 'matte',         // 'matte' | 'blur'
+  plaquePosition: 'below', // 'below' | 'overlay-br' | 'overlay-tr'
+  adaptiveContrast: true,  // pixel-level luminance contrast detection in overlay mode
   datePrecision: 'ym',     // 'ym' | 'ymd'
   showClock: true,
-  clockSize: 34,           // 18 - 80 px
+  clockSize: 34,           // 18 - 160 px
   clockWeight: 400,        // 300 | 400 | 600
   metaSize: 16,            // 12 - 32 px
   intervalMin: 5,          // default 5 minutes (slow museum pace)
@@ -118,6 +122,8 @@ const dom = {
   tabLibrary: document.getElementById('tab-library'),
   segTheme: document.getElementById('seg-theme'),
   segLayout: document.getElementById('seg-layout'),
+  segPlaquePosition: document.getElementById('seg-plaque-position'),
+  toggleAdaptiveContrast: document.getElementById('toggle-adaptive-contrast'),
   segDatePrecision: document.getElementById('seg-date-precision'),
   toggleClock: document.getElementById('toggle-clock'),
   plaquePreviewClock: document.getElementById('plaque-preview-clock'),
@@ -194,10 +200,14 @@ function applyAppearance() {
   const effectiveTheme = resolveEffectiveTheme();
   dom.html.dataset.theme = effectiveTheme;
   dom.html.dataset.layout = state.settings.layout;
+  const pos = ['below', 'overlay-br', 'overlay-tr'].includes(state.settings.plaquePosition)
+    ? state.settings.plaquePosition
+    : 'below';
+  dom.html.dataset.plaquePosition = pos;
 
-  // Apply custom clock & plaque typography sizes
-  const clockPx = Math.max(18, Math.min(80, Number(state.settings.clockSize) || 34));
-  const clockDatePx = Math.max(12, Math.min(26, Math.round(clockPx * 0.42)));
+  // Apply custom clock & plaque typography sizes (supports giant clocks up to 160px)
+  const clockPx = Math.max(18, Math.min(160, Number(state.settings.clockSize) || 34));
+  const clockDatePx = Math.max(12, Math.min(34, Math.round(clockPx * 0.34)));
   const clockWeight = [300, 400, 600].includes(Number(state.settings.clockWeight))
     ? Number(state.settings.clockWeight)
     : 400;
@@ -208,8 +218,8 @@ function applyAppearance() {
   dom.html.style.setProperty('--clock-weight', String(clockWeight));
   dom.html.style.setProperty('--meta-size', `${metaPx}px`);
 
-  // Smart two-row stacked layout when clock exceeds 38px so left & right never collide
-  dom.html.dataset.clockLayout = clockPx > 38 ? 'stacked' : 'inline';
+  // Smart two-row stacked layout when clock exceeds 38px or in overlay mode
+  dom.html.dataset.clockLayout = clockPx > 38 || pos !== 'below' ? 'stacked' : 'inline';
 
   const hideClock = state.settings.showClock === false;
   if (dom.plaqueClock) dom.plaqueClock.hidden = hideClock;
@@ -218,6 +228,58 @@ function applyAppearance() {
   if (dom.metaThemeColor) {
     dom.metaThemeColor.content = effectiveTheme === 'light' ? '#f3efe6' : '#0c0c0e';
   }
+
+  refreshOverlayContrastForActiveImage();
+}
+
+function applyOverlayCornerVars(prefix, style) {
+  dom.html.style.setProperty(`--ov-${prefix}-primary`, style.primary);
+  dom.html.style.setProperty(`--ov-${prefix}-secondary`, style.secondary);
+  dom.html.style.setProperty(`--ov-${prefix}-shadow`, style.shadow);
+  dom.html.style.setProperty(`--ov-${prefix}-scrim`, style.scrim);
+}
+
+function applyDefaultOverlayContrast() {
+  const fallback = {
+    primary: '#f7f5f0',
+    secondary: 'rgba(247, 245, 240, 0.86)',
+    shadow: '0 3px 22px rgba(0, 0, 0, 0.72), 0 1px 4px rgba(0, 0, 0, 0.58)',
+    scrim: 'rgba(8, 8, 12, 0.32)'
+  };
+  applyOverlayCornerVars('clock', fallback);
+  applyOverlayCornerVars('meta', fallback);
+}
+
+function updateOverlayContrastFromImg(imgEl) {
+  const pos = state.settings.plaquePosition || 'below';
+  if (pos === 'below') return;
+
+  if (state.settings.adaptiveContrast === false || !imgEl || !imgEl.naturalWidth) {
+    applyDefaultOverlayContrast();
+    return;
+  }
+
+  try {
+    const effectiveTheme = resolveEffectiveTheme();
+    const matteColor = effectiveTheme === 'light' ? '#f3efe6' : '#0c0c0e';
+    const rect = dom.viewport.getBoundingClientRect();
+    const res = analyzeOverlayContrast(imgEl, {
+      plaquePosition: pos,
+      layout: state.settings.layout,
+      matteColor,
+      viewportW: rect.width || window.innerWidth,
+      viewportH: rect.height || window.innerHeight
+    });
+    applyOverlayCornerVars('clock', res.clock);
+    applyOverlayCornerVars('meta', res.meta);
+  } catch {
+    applyDefaultOverlayContrast();
+  }
+}
+
+function refreshOverlayContrastForActiveImage() {
+  const activeImg = state.activeLayer === 'a' ? dom.imgA : dom.imgB;
+  updateOverlayContrastFromImg(activeImg);
 }
 
 function isFullscreenActive() {
@@ -450,17 +512,20 @@ function updatePlaqueForMeta(meta) {
     dom.plaqueDate.textContent = '';
     dom.plaqueLocation.textContent = '';
     dom.plaqueSep.hidden = true;
+    dom.plaqueMeta.classList.add('is-empty');
     return;
   }
 
   const dateText = formatDateLabel(meta.takenAt, state.settings.datePrecision);
   const locText = (meta.location || '').trim();
+  const isEmpty = !dateText && !locText;
 
   dom.plaqueMeta.classList.add('is-fading');
   setTimeout(() => {
     dom.plaqueDate.textContent = dateText;
     dom.plaqueLocation.textContent = locText;
     dom.plaqueSep.hidden = !(dateText && locText);
+    dom.plaqueMeta.classList.toggle('is-empty', isEmpty);
     dom.plaqueMeta.classList.remove('is-fading');
   }, 240);
 }
@@ -489,6 +554,9 @@ async function displayPhotoById(id, recordHistory = true) {
   });
 
   nextBlur.style.backgroundImage = `url("${objectUrl}")`;
+
+  // Analyze corner luminance & contrast of the incoming photo right before fading in
+  updateOverlayContrastFromImg(nextImg);
 
   // Swap visible layer
   nextLayer.classList.add('is-visible');
@@ -724,10 +792,13 @@ function syncSettingsUi() {
 
   markSegmented(dom.segTheme, state.settings.theme);
   markSegmented(dom.segLayout, state.settings.layout);
+  markSegmented(dom.segPlaquePosition, state.settings.plaquePosition || 'below');
   markSegmented(dom.segDatePrecision, state.settings.datePrecision);
   markSegmented(dom.segClockWeight, state.settings.clockWeight);
 
-  const clockPx = Math.max(18, Math.min(80, Number(state.settings.clockSize) || 34));
+  dom.toggleAdaptiveContrast.checked = state.settings.adaptiveContrast !== false;
+
+  const clockPx = Math.max(18, Math.min(160, Number(state.settings.clockSize) || 34));
   const metaPx = Math.max(12, Math.min(32, Number(state.settings.metaSize) || 16));
   dom.sliderClockSize.value = String(clockPx);
   dom.readoutClockSize.textContent = `${clockPx}px`;
@@ -1022,6 +1093,21 @@ function bindEvents() {
     applyAppearance();
   });
 
+  dom.segPlaquePosition.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    state.settings.plaquePosition = btn.dataset.value;
+    saveSettings();
+    syncSettingsUi();
+    applyAppearance();
+  });
+
+  dom.toggleAdaptiveContrast.addEventListener('change', () => {
+    state.settings.adaptiveContrast = dom.toggleAdaptiveContrast.checked;
+    saveSettings();
+    applyAppearance();
+  });
+
   dom.segDatePrecision.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-value]');
     if (!btn) return;
@@ -1041,7 +1127,7 @@ function bindEvents() {
 
   // Clock & Plaque Typography Sliders & Presets
   const setClockSize = (val) => {
-    state.settings.clockSize = Math.max(18, Math.min(80, Number(val) || 34));
+    state.settings.clockSize = Math.max(18, Math.min(160, Number(val) || 34));
     saveSettings();
     syncSettingsUi();
     applyAppearance();
@@ -1175,12 +1261,18 @@ function bindEvents() {
     showToast('已移除照片');
   });
 
-  // Visibility wake lock re-acquisition
+  // Visibility wake lock re-acquisition & resize contrast refresh
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       requestWakeLock();
       updateClockAndSchedule();
     }
+  });
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(refreshOverlayContrastForActiveImage, 220);
   });
 }
 

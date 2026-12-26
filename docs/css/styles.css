@@ -29,6 +29,17 @@
   --clock-date-size: 16px;
   --clock-weight: 400;
   --meta-size: 16px;
+
+  /* Adaptive Overlay Contrast Variables (updated dynamically per photo) */
+  --ov-clock-primary: #f7f5f0;
+  --ov-clock-secondary: rgba(247, 245, 240, 0.84);
+  --ov-clock-shadow: 0 3px 22px rgba(0, 0, 0, 0.7), 0 1px 4px rgba(0, 0, 0, 0.55);
+  --ov-clock-scrim: rgba(8, 8, 12, 0.24);
+
+  --ov-meta-primary: #f7f5f0;
+  --ov-meta-secondary: rgba(247, 245, 240, 0.84);
+  --ov-meta-shadow: 0 2px 16px rgba(0, 0, 0, 0.72), 0 1px 3px rgba(0, 0, 0, 0.55);
+  --ov-meta-scrim: rgba(8, 8, 12, 0.24);
 }
 
 html[data-theme="light"] {
@@ -173,6 +184,20 @@ html[data-layout="blur"] .artwork-img {
   box-shadow: 0 12px 42px rgba(0, 0, 0, 0.45);
 }
 
+/* Overlay Mode: Maximize artwork area to full viewport height */
+html[data-plaque-position^="overlay"] .artwork-viewport,
+html[data-plaque-position^="overlay"] .artwork-layer {
+  padding-top: calc(clamp(12px, 2.2vmin, 26px) + max(env(safe-area-inset-top), 18px));
+  padding-left: calc(clamp(14px, 2.4vmin, 30px) + env(safe-area-inset-left));
+  padding-right: calc(clamp(14px, 2.4vmin, 30px) + env(safe-area-inset-right));
+  padding-bottom: calc(clamp(12px, 2.2vmin, 26px) + env(safe-area-inset-bottom));
+}
+
+html[data-plaque-position^="overlay"][data-layout="blur"] .artwork-viewport,
+html[data-plaque-position^="overlay"][data-layout="blur"] .artwork-layer {
+  padding: 0;
+}
+
 /* Bottom Museum Plaque Bar */
 .plaque-bar {
   flex: 0 0 auto;
@@ -267,6 +292,87 @@ html[data-clock-layout="stacked"] .plaque-preview-clock {
   line-height: 1.2;
   letter-spacing: 0.05em;
   color: var(--ink-secondary);
+}
+
+/* ==========================================================================
+   Overlay Mode (Time & Plaque floating over the photo with adaptive contrast)
+   ========================================================================== */
+
+html[data-plaque-position^="overlay"] .plaque-bar {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  padding: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+/* Soft feathered halo behind each corner (no boxy borders!) */
+html[data-plaque-position^="overlay"] .plaque-meta,
+html[data-plaque-position^="overlay"] .plaque-clock {
+  position: fixed;
+  padding: 10px 18px;
+  border-radius: 18px;
+  transition: color 0.8s ease, text-shadow 0.8s ease, background 0.8s ease, opacity 0.9s ease;
+}
+
+html[data-plaque-position^="overlay"] .plaque-meta {
+  left: calc(clamp(18px, 3.4vmin, 42px) + env(safe-area-inset-left));
+  bottom: calc(clamp(16px, 3vmin, 36px) + env(safe-area-inset-bottom));
+  max-width: min(46vw, 460px);
+  color: var(--ov-meta-secondary);
+  text-shadow: var(--ov-meta-shadow);
+  background: radial-gradient(ellipse at center, var(--ov-meta-scrim) 0%, transparent 74%);
+}
+
+html[data-plaque-position^="overlay"] .plaque-meta:empty,
+html[data-plaque-position^="overlay"] .plaque-meta.is-empty {
+  opacity: 0;
+  background: transparent;
+}
+
+html[data-plaque-position^="overlay"] .plaque-meta-date {
+  color: var(--ov-meta-secondary);
+}
+
+html[data-plaque-position^="overlay"] .plaque-meta-location {
+  color: var(--ov-meta-primary);
+  opacity: 0.96;
+}
+
+html[data-plaque-position^="overlay"] .plaque-clock {
+  right: calc(clamp(18px, 3.4vmin, 44px) + env(safe-area-inset-right));
+  padding: 12px 20px;
+  background: radial-gradient(ellipse at center, var(--ov-clock-scrim) 0%, transparent 74%);
+}
+
+html[data-plaque-position="overlay-br"] .plaque-clock {
+  bottom: calc(clamp(14px, 2.8vmin, 34px) + env(safe-area-inset-bottom));
+}
+
+html[data-plaque-position="overlay-tr"] .plaque-clock {
+  top: calc(clamp(16px, 3vmin, 36px) + max(env(safe-area-inset-top), 20px));
+}
+
+html:fullscreen[data-plaque-position="overlay-tr"] .plaque-clock,
+html:-webkit-full-screen[data-plaque-position="overlay-tr"] .plaque-clock {
+  top: clamp(16px, 3vmin, 36px);
+}
+
+html[data-plaque-position^="overlay"] .plaque-time {
+  color: var(--ov-clock-primary);
+  text-shadow: var(--ov-clock-shadow);
+  opacity: 0.98;
+}
+
+html[data-plaque-position^="overlay"] .plaque-date {
+  color: var(--ov-clock-secondary);
+  text-shadow: var(--ov-clock-shadow);
+}
+
+/* Keep 1:1 preview box neatly scaled if giant clock exceeds container width */
+.plaque-preview-box .plaque-time {
+  font-size: min(var(--clock-size), 120px);
 }
 
 /* First-Launch Empty State (Curated Gallery Welcome) */
