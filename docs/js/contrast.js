@@ -161,8 +161,9 @@ export function analyzeOverlayContrast(imgEl, opts) {
     }
 
     // Draw the contained main photo at its proportional screen rect
-    const padX = layout === 'blur' ? 0 : SAMPLE_W * 0.03;
-    const padY = layout === 'blur' ? 0 : SAMPLE_H * 0.035;
+    // In overlay mode (or blur mode), artwork padding is 0 so the photo maximizes edge-to-edge
+    const padX = 0;
+    const padY = 0;
     const availW = SAMPLE_W - padX * 2;
     const availH = SAMPLE_H - padY * 2;
     const availRatio = availW / Math.max(1, availH);

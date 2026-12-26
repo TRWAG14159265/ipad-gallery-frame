@@ -184,18 +184,16 @@ html[data-layout="blur"] .artwork-img {
   box-shadow: 0 12px 42px rgba(0, 0, 0, 0.45);
 }
 
-/* Overlay Mode: Maximize artwork area to full viewport height */
+/* Overlay Mode: True edge-to-edge maximized artwork (0 padding, 0 frame border) */
 html[data-plaque-position^="overlay"] .artwork-viewport,
 html[data-plaque-position^="overlay"] .artwork-layer {
-  padding-top: calc(clamp(12px, 2.2vmin, 26px) + max(env(safe-area-inset-top), 18px));
-  padding-left: calc(clamp(14px, 2.4vmin, 30px) + env(safe-area-inset-left));
-  padding-right: calc(clamp(14px, 2.4vmin, 30px) + env(safe-area-inset-right));
-  padding-bottom: calc(clamp(12px, 2.2vmin, 26px) + env(safe-area-inset-bottom));
+  padding: 0;
 }
 
-html[data-plaque-position^="overlay"][data-layout="blur"] .artwork-viewport,
-html[data-plaque-position^="overlay"][data-layout="blur"] .artwork-layer {
-  padding: 0;
+html[data-plaque-position^="overlay"] .artwork-img {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* Bottom Museum Plaque Bar */
@@ -228,12 +226,28 @@ html[data-clock-layout="stacked"] .plaque-bar {
   font-size: var(--meta-size);
   font-weight: 400;
   letter-spacing: 0.05em;
-  line-height: 1.3;
+  line-height: 1.25;
   color: var(--ink-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   transition: opacity 0.9s ease, color 0.8s ease;
+}
+
+html[data-meta-layout="stacked"] .plaque-meta,
+html[data-meta-layout="stacked"] .plaque-preview-meta {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+html[data-meta-layout="stacked"] .plaque-meta-sep {
+  display: none;
+}
+
+html[data-meta-layout="stacked"] .plaque-meta-date {
+  font-size: max(13px, calc(var(--meta-size) * 0.66));
+  opacity: 0.88;
 }
 
 .plaque-meta.is-fading {
@@ -317,12 +331,16 @@ html[data-plaque-position^="overlay"] .plaque-clock {
 }
 
 html[data-plaque-position^="overlay"] .plaque-meta {
-  left: calc(clamp(18px, 3.4vmin, 42px) + env(safe-area-inset-left));
-  bottom: calc(clamp(16px, 3vmin, 36px) + env(safe-area-inset-bottom));
-  max-width: min(46vw, 460px);
+  left: calc(clamp(16px, 3vmin, 38px) + env(safe-area-inset-left));
+  bottom: calc(clamp(14px, 2.8vmin, 34px) + env(safe-area-inset-bottom));
+  max-width: min(50vw, 540px);
   color: var(--ov-meta-secondary);
   text-shadow: var(--ov-meta-shadow);
   background: radial-gradient(ellipse at center, var(--ov-meta-scrim) 0%, transparent 74%);
+}
+
+html[data-plaque-position="overlay-tr"] .plaque-meta {
+  max-width: min(86vw, 760px);
 }
 
 html[data-plaque-position^="overlay"] .plaque-meta:empty,
@@ -337,26 +355,27 @@ html[data-plaque-position^="overlay"] .plaque-meta-date {
 
 html[data-plaque-position^="overlay"] .plaque-meta-location {
   color: var(--ov-meta-primary);
-  opacity: 0.96;
+  font-weight: var(--clock-weight);
+  opacity: 0.98;
 }
 
 html[data-plaque-position^="overlay"] .plaque-clock {
-  right: calc(clamp(18px, 3.4vmin, 44px) + env(safe-area-inset-right));
+  right: calc(clamp(16px, 3.2vmin, 42px) + env(safe-area-inset-right));
   padding: 12px 20px;
   background: radial-gradient(ellipse at center, var(--ov-clock-scrim) 0%, transparent 74%);
 }
 
 html[data-plaque-position="overlay-br"] .plaque-clock {
-  bottom: calc(clamp(14px, 2.8vmin, 34px) + env(safe-area-inset-bottom));
+  bottom: calc(clamp(12px, 2.6vmin, 32px) + env(safe-area-inset-bottom));
 }
 
 html[data-plaque-position="overlay-tr"] .plaque-clock {
-  top: calc(clamp(16px, 3vmin, 36px) + max(env(safe-area-inset-top), 20px));
+  top: calc(clamp(14px, 2.8vmin, 34px) + max(env(safe-area-inset-top), 20px));
 }
 
 html:fullscreen[data-plaque-position="overlay-tr"] .plaque-clock,
 html:-webkit-full-screen[data-plaque-position="overlay-tr"] .plaque-clock {
-  top: clamp(16px, 3vmin, 36px);
+  top: clamp(14px, 2.8vmin, 34px);
 }
 
 html[data-plaque-position^="overlay"] .plaque-time {
@@ -370,9 +389,13 @@ html[data-plaque-position^="overlay"] .plaque-date {
   text-shadow: var(--ov-clock-shadow);
 }
 
-/* Keep 1:1 preview box neatly scaled if giant clock exceeds container width */
+/* Keep 1:1 preview box neatly scaled if giant clock/meta exceeds container width */
 .plaque-preview-box .plaque-time {
   font-size: min(var(--clock-size), 120px);
+}
+
+.plaque-preview-box .plaque-preview-meta {
+  font-size: min(var(--meta-size), 42px);
 }
 
 /* First-Launch Empty State (Curated Gallery Welcome) */

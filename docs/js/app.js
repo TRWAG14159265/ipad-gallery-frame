@@ -25,7 +25,7 @@ import {
 
 import { analyzeOverlayContrast } from './contrast.js';
 
-const APP_VERSION = 'v1.5.0';
+const APP_VERSION = 'v1.5.1';
 const SETTINGS_KEY = 'galleryFrame.settings.v1';
 
 const DEFAULT_SETTINGS = {
@@ -37,7 +37,7 @@ const DEFAULT_SETTINGS = {
   showClock: true,
   clockSize: 34,           // 18 - 160 px
   clockWeight: 400,        // 300 | 400 | 600
-  metaSize: 16,            // 12 - 32 px
+  metaSize: 16,            // 12 - 64 px
   intervalMin: 5,          // default 5 minutes (slow museum pace)
   order: 'shuffle',        // 'shuffle' | 'newest' | 'oldest'
   sleepEnabled: true,
@@ -211,7 +211,7 @@ function applyAppearance() {
   const clockWeight = [300, 400, 600].includes(Number(state.settings.clockWeight))
     ? Number(state.settings.clockWeight)
     : 400;
-  const metaPx = Math.max(12, Math.min(32, Number(state.settings.metaSize) || 16));
+  const metaPx = Math.max(12, Math.min(64, Number(state.settings.metaSize) || 16));
 
   dom.html.style.setProperty('--clock-size', `${clockPx}px`);
   dom.html.style.setProperty('--clock-date-size', `${clockDatePx}px`);
@@ -220,6 +220,7 @@ function applyAppearance() {
 
   // Smart two-row stacked layout when clock exceeds 38px or in overlay mode
   dom.html.dataset.clockLayout = clockPx > 38 || pos !== 'below' ? 'stacked' : 'inline';
+  dom.html.dataset.metaLayout = metaPx > 26 ? 'stacked' : 'inline';
 
   const hideClock = state.settings.showClock === false;
   if (dom.plaqueClock) dom.plaqueClock.hidden = hideClock;
@@ -799,7 +800,7 @@ function syncSettingsUi() {
   dom.toggleAdaptiveContrast.checked = state.settings.adaptiveContrast !== false;
 
   const clockPx = Math.max(18, Math.min(160, Number(state.settings.clockSize) || 34));
-  const metaPx = Math.max(12, Math.min(32, Number(state.settings.metaSize) || 16));
+  const metaPx = Math.max(12, Math.min(64, Number(state.settings.metaSize) || 16));
   dom.sliderClockSize.value = String(clockPx);
   dom.readoutClockSize.textContent = `${clockPx}px`;
   dom.sliderMetaSize.value = String(metaPx);
@@ -1149,7 +1150,7 @@ function bindEvents() {
   });
 
   const setMetaSize = (val) => {
-    state.settings.metaSize = Math.max(12, Math.min(32, Number(val) || 16));
+    state.settings.metaSize = Math.max(12, Math.min(64, Number(val) || 16));
     saveSettings();
     syncSettingsUi();
     applyAppearance();
